@@ -1,0 +1,80 @@
+# Dernière Lueur
+
+Jeu de survie en 2.5D (isométrique) dans le navigateur. Le jour, tu explores une île noyée dans le brouillard pour ramener du bois, de la pierre, des cristaux et surtout **de l'huile**. La nuit, tu montes dans le phare et tu diriges son faisceau pour brûler les monstres qui l'attaquent. Si le phare tombe, la partie est perdue. Chaque nuit est plus dure que la précédente et la partie ne s'arrête qu'à ta défaite.
+
+Le jeu est fait avec TypeScript et Canvas 2D, sans moteur de jeu. Les graphismes sont dessinés par le code et les sons sont synthétisés avec WebAudio : il n'y a aucune image ni aucun fichier audio.
+
+## Lancer
+
+```bash
+npm install
+npm run dev      # http://localhost:5173
+npm run build    # version statique dans dist/
+```
+
+Il se joue au clavier et à la souris. Sur téléphone ou tablette, un message indique que le jeu n'est pas jouable.
+
+## Commandes
+
+| Touche | Action |
+| --- | --- |
+| ZQSD / WASD / flèches | Se déplacer (selon la position des touches, AZERTY comme QWERTY) |
+| Rester immobile près d'une ressource | Récolte automatique |
+| Clic gauche | Attaquer · dans le phare : concentrer le faisceau |
+| Souris (dans le phare) | Viser avec le faisceau |
+| E | Interagir : monter dans le phare ou en descendre, ouvrir un coffre, sauver un survivant… |
+| Espace | Roulade |
+| 1 à 5 | Choisir une construction · clic pour la poser · clic droit pour annuler |
+| Clic droit | Démolir (rend une partie des ressources) |
+| F | Réparer le bâtiment sous la souris |
+| Tab | Panneau des survivants |
+| N | Passer directement au crépuscule |
+| H · M · Échap | Aide · son · pause |
+
+## Mécaniques
+
+- **Huile et lumière** : le phare brûle de l'huile pendant la nuit. Plus le réservoir est plein, plus sa lumière porte loin. Réservoir vide = phare éteint, et les ombres deviennent invincibles. Pour remplir le réservoir, il suffit de passer près du phare avec de l'huile sur soi.
+- **Faisceau** : depuis le phare, tu vises avec la souris et le faisceau brûle les monstres. Garder le clic enfoncé le concentre : il fait plus de dégâts mais brûle plus d'huile.
+- **Expéditions** : le brouillard cache le reste de l'île. On y trouve des nappes d'huile, des coffres, des réserves, des sanctuaires et des camps de survivants. Plus tu vas loin, plus le retour avant la nuit est risqué.
+- **Bénédictions** : une carte à choisir parmi 3 à chaque aube, ainsi qu'avec les coffres, les sanctuaires et les boss. Il y en a 25, réparties en trois raretés. Une nouvelle donne coûte des cristaux.
+- **Survivants** : on les sauve dans les camps, puis on leur donne un métier dans le panneau (Tab) :
+  - bûcheron
+  - mineur
+  - gardien du faisceau
+  - archer
+  - réparateur
+- **Monstres** : un nouveau type apparaît régulièrement, et chacun a sa parade :
+  - ombres, vulnérables seulement à la lumière
+  - papillons volants
+  - creuseurs qui passent sous les murs
+  - kamikazes
+  - porte-boucliers à prendre de dos
+  - faux arbres
+  - boss
+- **Constructions** :
+  - mur
+  - torche
+  - pointes
+  - tourelle
+  - rempart de pierre
+
+  Elles se débloquent au fil des jours. Pour améliorer un bâtiment jusqu'au niveau 3, on reclique dessus avec le même outil : murs plus solides, torches qui brûlent et que les papillons ne peuvent plus éteindre, tourelles qui tirent sur deux cibles. Chaque coup reçu par le phare fait fuir de l'huile, et une nuit sans aucun coup rapporte des cristaux.
+
+## Sauvegarde
+
+La partie est enregistrée automatiquement dans le `localStorage` du navigateur : toutes les 5 secondes, à la pause et quand l'onglet est fermé. Le meilleur score est conservé à part.
+
+## Structure
+
+```
+src/
+  config.ts   équilibrage : bâtiments, monstres, cartes, métiers
+  world.ts    génération procédurale de l'île
+  flow.ts     champs de flux (Dijkstra) pour le déplacement des monstres
+  game.ts     simulation : cycle jour/nuit, huile, faisceau, IA, combats
+  render.ts   rendu isométrique, brouillard et éclairage de nuit
+  ui.ts       interface HTML (HUD, cartes, survivants, menus)
+  audio.ts    effets sonores synthétisés
+  save.ts     sauvegarde locale
+  main.ts     boucle de jeu, états et entrées
+```

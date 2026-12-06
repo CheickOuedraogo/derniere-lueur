@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dernière Lueur</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗼</text></svg>" />
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <div id="vignette"></div>
+    <div id="hurt"></div>
+
+    <div id="hud" class="hidden">
+      <div id="res"></div>
+
+      <div id="dial">
+        <div id="dial-top">
+          <div id="orb"><i></i></div>
+          <div id="dial-text">
+            <b id="dial-title">JOUR 1</b>
+            <span id="dial-sub">1:40 avant la nuit</span>
+          </div>
+          <button id="b-skip" title="Passer au crépuscule (N)">⏭</button>
+        </div>
+        <div id="cyclebar"><i class="s-day"></i><i class="s-dusk"></i><i class="s-night"></i><i class="s-dawn"></i><b id="cursor"></b></div>
+        <div class="gauge oil"><span>Huile du phare</span><div><i id="oil-fill"></i></div><em id="oil-txt"></em></div>
+        <div class="gauge lh"><span>Solidité</span><div><i id="lh-fill"></i></div><em id="lh-txt"></em></div>
+      </div>
+
+      <div id="corner">
+        <button id="b-help" class="round" title="Aide (H)">?</button>
+        <button id="b-mute" class="round" title="Son (M)">♪</button>
+        <button id="b-pause" class="round" title="Pause (Échap)">❚❚</button>
+      </div>
+
+      <div id="build"></div>
+      <div id="tip" class="empty"></div>
+
+      <button id="b-village" title="Survivants (Tab)"><span id="v-count">0</span> survivants <kbd>Tab</kbd></button>
+      <div id="village" class="hidden"></div>
+
+      <div id="mods"></div>
+      <div id="toasts"></div>
+      <div id="banner"></div>
+    </div>
+
+    <div id="helpbox" class="hidden"></div>
+    <div id="screen" class="hidden"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

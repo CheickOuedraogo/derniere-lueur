@@ -1,0 +1,423 @@
+import '@fontsource/fredoka/400.css';
+import '@fontsource/fredoka/500.css';
+import '@fontsource/fredoka/600.css';
+import '@fontsource/fredoka/700.css';
+import './style.css';
+import { Sfx } from './audio';
+import { BUILDINGS, BUILD_BY_ID, BuildId, C, PLAYER, TIMES } from './config';
+import { Game, Hooks } from './game';
+import { Ghost, Renderer } from './render';
+import { clearSave, loadBest, loadSave, saveBest, writeSave } from './save';
+import { UI } from './ui';
+
+type State = 'menu' | 'playing' | 'paused' | 'cards' | 'over';
+
+const canvas = document.getElementById('game') as HTMLCanvasElement;
+const renderer = new Renderer(canvas);
+const sfx = new Sfx();
+
+const isTouchOnly =
+  /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(navigator.userAgent) ||
+  (window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(hover: hover)').matches);
+
+let state: State = 'menu';
+let game: Game | null = null;
+let bg: Game | null = null;
+let buildSel: BuildId | null = null;
+let lastPlaced = '';
+let lastErr = 0;
+let saveTimer = 0;
+let cardIds: string[] = [];
+let rerolls = 0;
+
+const keys = new Set<string>();
+const mouse = { x: window.innerWidth / 2, y: window.innerHeight / 2, left: false };
+
+const hooks: Hooks = {
+  toast: (m, k) => ui.toast(m, k),
+  sfx: (n) => sfx.play(n),
+  banner: (t, s, k) => {
+    ui.banner(t, s, k);
+    sfx.play('banner');
+  },
+};
+
+// icônes de l'interface dessinées avec le moteur du jeu
+const icons: Record<string, string> = {
+  wood: renderer.makeIcon('tree'),
+  stone: renderer.makeIcon('rock'),
+  crystal: renderer.makeIcon('ore'),
+  oil: renderer.makeIcon('oil'),
+  lighthouse: renderer.makeLighthouseIcon(),
+};
+for (const b of BUILDINGS) icons[b.id] = renderer.makeIcon(b.id);
+
+const ui = new UI(
+  {
+    selectBuild: (id) => selectBuild(id),
+    skipDay: () => game?.skipDay(),
+    toggleMute: () => sfx.toggleMute(),
+    pause: () => pause(),
+    help: () => openHelp(),
+    toggleVillage: () => ui.toggleVillage(),
+    setJob: (job, d) => {
+      if (game && !game.setJob(job, d)) notifyError(d === 1 ? 'Aucun survivant sans métier' : 'Personne à ce poste');
+    },
+  },
+  icons,
+);
+ui.setMuteIcon(sfx.muted);
+
+if (isTouchOnly) ui.showMobileBlock();
+else {
+  openMenu();
+  requestAnimationFrame(frame);
+}
+
+/* ------------------------------------------------------------------ */
+/* flux de l'application                                               */
+/* ------------------------------------------------------------------ */
+
+function openMenu() {
+  state = 'menu';
+  game = null;
+  buildSel = null;
+  if (!bg) {
+    bg = new Game({ toast: () => {}, sfx: () => {}, banner: () => {} });
+    bg.clock = TIMES.day + 14;
+    bg.reveal(C, C, 30);
+  }
+  const save = loadSave();
+  ui.showMenu(
+    save ? { night: save.night ?? 1, savedAt: save.savedAt ?? Date.now() } : null,
+    loadBest(),
+    () => start(loadSave()),
+    () => {
+      clearSave();
+      start(null);
+    },
+  );
+}
+
+function start(save: unknown) {
+  sfx.init();
+  bg = null;
+  game = new Game(hooks, save ?? undefined);
+  renderer.snapCamera(game);
+  buildSel = null;
+  state = 'playing';
+  ui.hideScreen();
+  ui.showHud(true);
+  ui.toggleVillage(false);
+  if (!save) {
+    writeSave(game.serialize());
+    ui.banner('JOUR 1', 'Le phare ne tient qu\'avec de l\'huile. Explore et prépare la nuit.', 'day');
+  } else ui.toast('Bon retour ! La partie reprend.', 'good');
+}
+
+function pause() {
+  if (!game || state !== 'playing') return;
+  state = 'paused';
+  mouse.left = false;
+  writeSave(game.serialize());
+  ui.showPause(resume, () => {
+    ui.showHud(false);
+    openMenu();
+  });
+}
+
+function resume() {
+  if (!game || state !== 'paused') return;
+  state = 'playing';
+  ui.hideScreen();
+}
+
+function openHelp() {
+  if (state === 'playing') state = 'paused';
+  ui.showHelp(closeHelp);
+}
+
+function closeHelp() {
+  ui.hideHelp();
+  if (state === 'paused' && game && ui.screen.classList.contains('hidden')) state = 'playing';
+}
+
+function openCards(reroll = false) {
+  if (!game) return;
+  state = 'cards';
+  mouse.left = false;
+  buildSel = null;
+  if (!reroll) rerolls = 0;
+  cardIds = game.rollCards();
+  if (!cardIds.length) {
+    game.cardQueue = 0;
+    state = 'playing';
+    return;
+  }
+  const cost = game.rerollCost() + rerolls * 2;
+  sfx.play('card');
+  ui.showCards(cardIds, (id) => game!.m(id), game.res.crystal >= cost, cost, pickCard, rerollCards);
+}
+
+function pickCard(id: string) {
+  if (!game || state !== 'cards') return;
+  game.applyCard(id);
+  ui.hideScreen();
+  state = 'playing';
+  writeSave(game.serialize());
+}
+
+function rerollCards() {
+  if (!game || state !== 'cards') return;
+  const cost = game.rerollCost() + rerolls * 2;
+  if (game.res.crystal < cost) return notifyError(`Il faut ${cost} cristaux pour relancer`);
+  game.res.crystal -= cost;
+  rerolls++;
+  openCards(true);
+}
+
+function handleOver() {
+  if (!game || state === 'over') return;
+  state = 'over';
+  mouse.left = false;
+  buildSel = null;
+  clearSave();
+  const best = loadBest();
+  const record = game.stats.nights > best.night;
+  const nb = { night: Math.max(best.night, game.stats.nights), kills: Math.max(best.kills, game.stats.kills) };
+  saveBest(nb);
+  const g = game;
+  setTimeout(() => {
+    if (state !== 'over' || game !== g) return;
+    ui.showGameOver(g, nb, record && g.stats.nights > 0, () => start(null), () => {
+      ui.showHud(false);
+      openMenu();
+    });
+  }, 1600);
+}
+
+/* ------------------------------------------------------------------ */
+/* actions                                                             */
+/* ------------------------------------------------------------------ */
+
+function selectBuild(id: BuildId) {
+  if (!game || state !== 'playing') return;
+  const def = BUILD_BY_ID[id];
+  if (game.night < def.unlock) return notifyError(`${def.name} se débloque au jour ${def.unlock}`);
+  buildSel = buildSel === id ? null : id;
+  lastPlaced = '';
+}
+
+function notifyError(msg: string) {
+  const now = performance.now();
+  if (now - lastErr < 500) return;
+  lastErr = now;
+  ui.toast(msg, 'bad');
+  sfx.play('error');
+}
+
+function mouseTile() {
+  const w = renderer.toWorld(mouse.x, mouse.y);
+  return { tx: Math.floor(w.x), ty: Math.floor(w.y) };
+}
+
+function tryPlace() {
+  if (!game || !buildSel) return;
+  const { tx, ty } = mouseTile();
+  const key = `${tx},${ty}`;
+  if (key === lastPlaced) return;
+  const r = game.build(buildSel, tx, ty);
+  if (r.ok) lastPlaced = key;
+  else notifyError(r.msg);
+}
+
+function tryRemove() {
+  if (!game) return;
+  const { tx, ty } = mouseTile();
+  const p = game.player;
+  if (Math.hypot(tx + 0.5 - p.x, ty + 0.5 - p.y) > PLAYER.buildRange) return notifyError('Trop loin pour démolir');
+  if (!game.remove(tx, ty)) notifyError('Rien à démolir ici');
+}
+
+/* ------------------------------------------------------------------ */
+/* entrées                                                             */
+/* ------------------------------------------------------------------ */
+
+const MOVE: Record<string, [number, number]> = {
+  KeyW: [-1, -1], ArrowUp: [-1, -1],
+  KeyS: [1, 1], ArrowDown: [1, 1],
+  KeyA: [-1, 1], ArrowLeft: [-1, 1],
+  KeyD: [1, -1], ArrowRight: [1, -1],
+};
+
+window.addEventListener('keydown', (e) => {
+  sfx.init();
+  if (MOVE[e.code] || e.code === 'Space' || e.code === 'Tab') e.preventDefault();
+  if (e.repeat && e.code !== 'Space') return;
+  keys.add(e.code);
+
+  if (ui.helpOpen()) {
+    if (e.code === 'Escape' || e.code === 'KeyH' || e.code === 'Enter') closeHelp();
+    return;
+  }
+  if (state === 'cards') {
+    const m = /^(?:Digit|Numpad)([1-3])$/.exec(e.code);
+    if (m && cardIds[Number(m[1]) - 1]) pickCard(cardIds[Number(m[1]) - 1]);
+    if (e.code === 'KeyR') rerollCards();
+    return;
+  }
+  if (state === 'paused' && (e.code === 'Escape' || e.code === 'KeyP')) return resume();
+  if (state !== 'playing' || !game) return;
+
+  if (e.code === 'Escape') {
+    if (buildSel) buildSel = null;
+    else pause();
+    return;
+  }
+  if (e.code === 'KeyP') return pause();
+  if (e.code === 'KeyH') return openHelp();
+  if (e.code === 'Space') return game.dash();
+  if (e.code === 'KeyE') return game.interact();
+  if (e.code === 'Tab') return ui.toggleVillage();
+  if (e.code === 'KeyM') return ui.setMuteIcon(sfx.toggleMute());
+  if (e.code === 'KeyN') return game.skipDay();
+  if (e.code === 'KeyF') {
+    const { tx, ty } = mouseTile();
+    const r = game.repair(tx, ty);
+    if (!r.ok) notifyError(r.msg);
+    return;
+  }
+  const m = /^(?:Digit|Numpad)(\d)$/.exec(e.code);
+  if (m) {
+    const n = Number(m[1]);
+    if (n >= 1 && n <= BUILDINGS.length) selectBuild(BUILDINGS[n - 1].id);
+  }
+});
+window.addEventListener('keyup', (e) => keys.delete(e.code));
+window.addEventListener('blur', () => {
+  keys.clear();
+  mouse.left = false;
+  if (state === 'playing') pause();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && game && state !== 'over') writeSave(game.serialize());
+});
+window.addEventListener('beforeunload', () => {
+  if (game && state !== 'over') writeSave(game.serialize());
+});
+window.addEventListener('resize', () => renderer.resize());
+
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+window.addEventListener('mousemove', (e) => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+});
+canvas.addEventListener('mousedown', (e) => {
+  sfx.init();
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+  if (state !== 'playing' || !game) return;
+  if (e.button === 0) {
+    mouse.left = true;
+    lastPlaced = '';
+    if (buildSel) tryPlace();
+  } else if (e.button === 2) {
+    if (buildSel) buildSel = null;
+    else tryRemove();
+  }
+});
+window.addEventListener('mouseup', (e) => {
+  if (e.button === 0) {
+    mouse.left = false;
+    lastPlaced = '';
+  }
+});
+
+/* ------------------------------------------------------------------ */
+/* boucle                                                              */
+/* ------------------------------------------------------------------ */
+
+let last = performance.now();
+
+function tipFor(g: Game, ghost: Ghost | null, why: string): string {
+  if (buildSel) {
+    const d = BUILD_BY_ID[buildSel];
+    if (ghost && why) return why;
+    return `${d.name} : clic pour poser, maintenir pour en poser plusieurs · clic droit pour annuler`;
+  }
+  const p = g.player;
+  if (p.dead) return 'Tu reviens au phare dans quelques secondes…';
+  if (p.inside) {
+    if (g.dark < 0.25) return 'Le faisceau ne s\'allume que la nuit · E pour descendre';
+    if (g.oil <= 0) return 'Plus d\'huile : le faisceau est éteint ! Descends en chercher (E)';
+    return 'Vise avec la souris · maintiens le clic pour concentrer le faisceau · E pour descendre';
+  }
+  if (g.cardQueue > 0) return '';
+  if (g.villagers.some((v) => v.job === 'idle') && g.phase === 'day') return 'Un survivant attend un métier : appuie sur Tab';
+  if (g.phase === 'day') {
+    if (g.stats.gathered === 0) return 'Arrête-toi à côté d\'un arbre pour le couper automatiquement';
+    if (g.res.oil > 0 && Math.hypot(p.x - C, p.y - C) > 3) return 'Rapporte ton huile au phare pour remplir le réservoir';
+    if (g.night === 1 && g.stats.built === 0 && g.res.wood >= 3) return 'Pose une torche (2) ou un mur (1) près du phare';
+    if (g.night <= 2 && g.oil < g.oilMax * 0.6) return 'Le réservoir baisse : cherche des nappes d\'huile et des réserves dans le brouillard';
+  }
+  if (g.phase === 'dusk' && g.night <= 2) return 'La nuit arrive : approche-toi de la porte du phare et appuie sur E pour tenir le faisceau';
+  if (g.phase === 'night' && g.night <= 2 && !p.inside && Math.hypot(p.x - C, p.y - C) < 4) return 'Monte au phare (E) pour brûler les monstres avec le faisceau';
+  return '';
+}
+
+function frame(now: number) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+
+  if (game) {
+    const w = renderer.toWorld(mouse.x, mouse.y);
+    let ghost: Ghost | null = null;
+    let why = '';
+    if (state === 'playing') {
+      let mx = 0;
+      let my = 0;
+      for (const k of keys) {
+        const v = MOVE[k];
+        if (v) {
+          mx += v[0];
+          my += v[1];
+        }
+      }
+      const l = Math.hypot(mx, my) || 1;
+      game.input = { mx: w.x, my: w.y, mvx: mx / l, mvy: my / l, attack: mouse.left && !buildSel };
+      if (buildSel && mouse.left) tryPlace();
+      game.update(dt);
+      saveTimer += dt;
+      if (saveTimer > 5) {
+        saveTimer = 0;
+        if (!game.over) writeSave(game.serialize());
+      }
+      if (game.over) handleOver();
+      else if (game.cardQueue > 0 && game.phase !== 'dawn') openCards();
+    } else if (state === 'over') game.update(dt);
+    renderer.follow(game, dt);
+    if (buildSel && state === 'playing') {
+      const tx = Math.floor(w.x);
+      const ty = Math.floor(w.y);
+      const r = game.canBuild(buildSel, tx, ty);
+      why = r.msg;
+      ghost = { tx, ty, id: buildSel, ok: r.ok };
+    }
+    renderer.draw(game, ghost, !!buildSel);
+    ui.update(game, buildSel);
+    ui.setTip(state === 'playing' ? tipFor(game, ghost, why) : '');
+  } else if (bg) {
+    bg.time += dt;
+    renderer.camX += (420 - renderer.camX) * Math.min(1, dt * 2);
+    renderer.camY += (C * 2 * 16 - 20 - renderer.camY) * Math.min(1, dt * 2);
+    renderer.draw(bg, null, false);
+  }
+  requestAnimationFrame(frame);
+}
+
+// outil de debug (console) : window.__dl.game
+(window as unknown as { __dl: unknown }).__dl = {
+  get game() {
+    return game;
+  },
+};
