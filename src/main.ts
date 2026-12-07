@@ -6,6 +6,7 @@ import './style.css';
 import { Sfx } from './audio';
 import { BUILDINGS, BUILD_BY_ID, BuildId, C, discoveryFor, ENEMIES, EnemyId, PLAYER, TIMES } from './config';
 import { Game, Hooks } from './game';
+import { Minimap } from './minimap';
 import { Ghost, Renderer } from './render';
 import { clearSave, loadBest, loadSave, saveBest, writeSave } from './save';
 import { UI } from './ui';
@@ -84,6 +85,7 @@ const ui = new UI(
   icons,
 );
 ui.setMuteIcon(sfx.muted);
+let minimap: Minimap | null = null;
 
 if (isTouchOnly) ui.showMobileBlock();
 else {
@@ -126,6 +128,7 @@ function start(save: unknown) {
   ui.hideScreen();
   ui.showHud(true);
   ui.toggleVillage(false);
+  minimap ??= new Minimap(document.getElementById('mm') as HTMLCanvasElement);
   infoQueue.length = 0;
   queueInfo('start');
   queueInfo('build');
@@ -140,7 +143,7 @@ function pause() {
   state = 'paused';
   mouse.left = false;
   writeSave(game.serialize());
-  ui.showPause(resume, () => {
+  ui.showPause(game, resume, () => {
     ui.showHud(false);
     openMenu();
   });
@@ -163,9 +166,11 @@ function openHelp() {
   });
 }
 
+let infoKey = '';
 function openInfo() {
   if (!game) return;
   const key = infoQueue.shift()!;
+  infoKey = key;
   const d = discoveryFor(key);
   if (!d) return;
   state = 'info';
@@ -182,7 +187,7 @@ function closeInfo() {
   ui.hideInfo();
   state = 'playing';
   // la fiche des survivants ouvre directement leur panneau
-  if (game && game.villagers.some((v) => v.job === 'idle')) ui.toggleVillage(true);
+  if (game && infoKey === 'survivor' && game.villagers.some((v) => v.job === 'idle')) ui.toggleVillage(true);
 }
 
 function closeHelp() {
@@ -301,8 +306,9 @@ const MOVE: Record<string, [number, number]> = {
 window.addEventListener('keydown', (e) => {
   sfx.init();
   if (MOVE[e.code] || e.code === 'Space' || e.code === 'Tab') e.preventDefault();
-  if (e.repeat && e.code !== 'Space') return;
+  // la touche est (re)notée même en répétition : si une fiche a vidé les touches, on repart dès qu'on la tient encore
   keys.add(e.code);
+  if (e.repeat && e.code !== 'Space') return;
 
   if (ui.helpOpen()) {
     if (e.code === 'Escape' || e.code === 'KeyH' || e.code === 'Enter') closeHelp();
@@ -346,6 +352,11 @@ window.addEventListener('keydown', (e) => {
   }
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
+// un bouton cliqué ne garde pas le focus : sinon Espace / Entrée le re-déclencheraient en jeu
+window.addEventListener('click', () => {
+  const a = document.activeElement;
+  if (a instanceof HTMLButtonElement) a.blur();
+});
 window.addEventListener('blur', () => {
   keys.clear();
   mouse.left = false;
@@ -463,6 +474,7 @@ function frame(now: number) {
     }
     renderer.draw(game, ghost, !!buildSel);
     ui.update(game, buildSel);
+    minimap?.draw(game, dt);
     ui.setTip(state === 'playing' ? tipFor(game, ghost, why) : '');
   } else if (bg) {
     bg.time += dt;

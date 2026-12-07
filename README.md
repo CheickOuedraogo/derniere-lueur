@@ -45,6 +45,7 @@ Il se joue au clavier et à la souris. Sur téléphone ou tablette, un message i
   - 🔦 gardien du faisceau
   - 🏹 archer
   - 🔧 réparateur
+- **Interface** : mini-carte qui se cadre sur la zone explorée (phare, lieux à visiter, portails, monstres), ta vie et l'autonomie du réservoir en nuits dans le cadran, nom et rôle de chaque ressource au survol.
 - **Fiches « Nouveau »** : chaque nouveauté (monstre, bâtiment, lieu, mécanique) est expliquée dans une fiche qui met le jeu en pause. On peut les faire réapparaître depuis l'aide.
 - **Monstres** : un nouveau type apparaît régulièrement, et chacun a sa parade :
   - ombres, vulnérables seulement à la lumière
@@ -61,7 +62,7 @@ Il se joue au clavier et à la souris. Sur téléphone ou tablette, un message i
   - tourelle
   - rempart de pierre
 
-  Elles se débloquent au fil des jours. Pour améliorer un bâtiment jusqu'au niveau 3, on reclique dessus avec le même outil : murs plus solides, torches qui brûlent et que les papillons ne peuvent plus éteindre, tourelles qui tirent sur deux cibles. Chaque coup reçu par le phare fait fuir de l'huile, et une nuit sans aucun coup rapporte des cristaux.
+  Elles se débloquent au fil des jours. Les murs bloquent les monstres mais pas toi : tu peux traverser tes propres constructions (en ralentissant), donc impossible de t'enfermer. Pour améliorer un bâtiment jusqu'au niveau 3, on reclique dessus avec le même outil : murs plus solides, torches qui brûlent et que les papillons ne peuvent plus éteindre, tourelles qui tirent sur deux cibles. Chaque coup reçu par le phare fait fuir de l'huile, et une nuit sans aucun coup rapporte des cristaux.
 
 ## Sauvegarde
 
@@ -77,6 +78,7 @@ src/
   game.ts     simulation : cycle jour/nuit, huile, faisceau, IA, combats
   render.ts   rendu isométrique, brouillard et éclairage de nuit
   ui.ts       interface HTML (HUD, cartes, survivants, menus)
+  minimap.ts  mini-carte isométrique
   audio.ts    effets sonores synthétisés
   save.ts     sauvegarde locale
   main.ts     boucle de jeu, états et entrées

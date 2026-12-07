@@ -79,6 +79,11 @@ export interface Villager {
   flash: number;
   hue: number;
   working: number;
+  /** contournement d'obstacles : côté préféré, meilleure distance, temps sans progrès, cible */
+  side?: number;
+  bd?: number;
+  sk?: number;
+  tg?: number;
 }
 
 export interface Proj {
@@ -386,10 +391,24 @@ export class Game {
     return this.world.land[i] === 0 || this.nodeAt[i] >= 0 || isLh(tx, ty);
   }
 
+  /** collision du joueur : il connaît les passages de ses propres constructions (seuls l'eau, le phare et les ressources bloquent) */
   private blockedCircle(x: number, y: number, r: number): boolean {
     for (let ty = Math.floor(y - r); ty <= Math.floor(y + r); ty++)
-      for (let tx = Math.floor(x - r); tx <= Math.floor(x + r); tx++) if (this.solidTile(tx, ty)) return true;
+      for (let tx = Math.floor(x - r); tx <= Math.floor(x + r); tx++) if (this.solidStatic(tx, ty)) return true;
     return false;
+  }
+
+  /** case libre la plus proche (pour décoincer quelqu'un pris dans un obstacle) */
+  private nearestFree(x: number, y: number): { x: number; y: number } {
+    const cx = Math.floor(x);
+    const cy = Math.floor(y);
+    for (let r = 1; r < 12; r++)
+      for (let dy = -r; dy <= r; dy++)
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          if (!this.solidStatic(cx + dx, cy + dy)) return { x: cx + dx + 0.5, y: cy + dy + 0.5 };
+        }
+    return { x: DOOR.x, y: DOOR.y };
   }
 
   canAfford(cost: Cost): boolean {
@@ -784,7 +803,7 @@ export class Game {
     for (const n of this.nodes) {
       if (n.alive || Math.random() > 0.55) continue;
       const i = ti(n.x, n.y);
-      if (this.buildings.has(i)) continue;
+      if (this.buildings.has(i) || this.occupied(n.x, n.y)) continue;
       n.alive = true;
       n.prog = 0;
       n.mimic = n.kind === 'tree' && this.night >= 4 && Math.hypot(n.x - C, n.y - C) > 9 && Math.random() < 0.12;
@@ -943,8 +962,25 @@ export class Game {
     p.moving = dx !== 0 || dy !== 0;
     if (p.moving) p.step += dt * 10;
     const r = PLAYER.radius;
-    if (!this.blockedCircle(p.x + dx, p.y, r)) p.x += dx;
-    if (!this.blockedCircle(p.x, p.y + dy, r)) p.y += dy;
+    // traverser ses propres murs ralentit
+    const under = this.buildings.get(ti(Math.floor(p.x), Math.floor(p.y)));
+    if (under && BUILD_BY_ID[under.type].blocks) {
+      dx *= 0.6;
+      dy *= 0.6;
+    }
+    if (this.solidStatic(Math.floor(p.x), Math.floor(p.y))) {
+      // pris dans un obstacle (ressource qui repousse, chargement…) : on le sort
+      const f = this.nearestFree(p.x, p.y);
+      p.x = f.x;
+      p.y = f.y;
+    } else if (this.blockedCircle(p.x, p.y, r)) {
+      // déjà en chevauchement : on n'interdit que d'entrer plus loin dans l'obstacle
+      if (!this.solidStatic(Math.floor(p.x + dx), Math.floor(p.y))) p.x += dx;
+      if (!this.solidStatic(Math.floor(p.x), Math.floor(p.y + dy))) p.y += dy;
+    } else {
+      if (!this.blockedCircle(p.x + dx, p.y, r)) p.x += dx;
+      if (!this.blockedCircle(p.x, p.y + dy, r)) p.y += dy;
+    }
 
     const tile = ti(Math.floor(p.x), Math.floor(p.y));
     if (tile !== p.lastTile) {
@@ -1001,6 +1037,16 @@ export class Game {
     this.hooks.sfx(n.kind === 'tree' ? 'chop' : 'gather');
     this.floatText(n.x + 0.5, n.y + 0.5, 50, `+${info.amount} ${RES_INFO[info.res].name}`, RES_INFO[info.res].color, true);
     this.removeNode(n);
+  }
+
+  /** quelqu'un se tient sur (ou contre) cette case */
+  private occupied(tx: number, ty: number): boolean {
+    const near = (x: number, y: number, m: number) => x > tx - m && x < tx + 1 + m && y > ty - m && y < ty + 1 + m;
+    const p = this.player;
+    if (!p.dead && !p.inside && near(p.x, p.y, PLAYER.radius + 0.05)) return true;
+    if (this.villagers.some((v) => !v.inside && near(v.x, v.y, 0.3))) return true;
+    if (this.pois.some((q) => q.x === tx && q.y === ty)) return true;
+    return this.enemies.some((e) => near(e.x, e.y, 0.1));
   }
 
   private removeNode(n: ResNode) {
@@ -1267,7 +1313,6 @@ export class Game {
     const p = this.player;
     if (Math.hypot(tx + 0.5 - p.x, ty + 0.5 - p.y) > PLAYER.buildRange) return { ok: false, msg: 'Trop loin' };
     if (def.blocks) {
-      if (!p.dead && !p.inside && Math.hypot(tx + 0.5 - p.x, ty + 0.5 - p.y) < 0.85) return { ok: false, msg: 'Tu es sur la case' };
       for (const e of this.enemies) if (!ENEMIES[e.type].flying && Math.floor(e.x) === tx && Math.floor(e.y) === ty) return { ok: false, msg: 'Un monstre bloque la case' };
     }
     const cost = this.buildCost(id);
@@ -1485,16 +1530,51 @@ export class Game {
     return true;
   }
 
-  private vMove(v: Villager, tx: number, ty: number, dt: number, spd = 2.8): boolean {
+  private vMove(v: Villager, tx: number, ty: number, dt: number, spd = 2.8, id?: number): boolean {
     const dx = tx - v.x;
     const dy = ty - v.y;
     const d = Math.hypot(dx, dy);
     if (d < 0.15) return true;
     const s = Math.min(d, spd * dt);
-    v.x += (dx / d) * s;
-    v.y += (dy / d) * s;
-    v.fx = dx / d;
-    v.fy = dy / d;
+    // suivi du progrès vers la cible (pour ne jamais rester coincé)
+    const key = id !== undefined ? -1 - id : Math.round(tx * 8) * 4096 + Math.round(ty * 8);
+    if (v.tg !== key) {
+      v.tg = key;
+      v.bd = d;
+      v.sk = 0;
+      v.side = Math.random() < 0.5 ? 1 : -1;
+    } else if (d < (v.bd ?? Infinity) - 0.05) {
+      v.bd = d;
+      v.sk = 0;
+    } else {
+      const before = v.sk ?? 0;
+      v.sk = before + dt;
+      if (before < 1.2 && v.sk >= 1.2) v.side = -(v.side ?? 1); // essaie l'autre côté
+    }
+    const gx = Math.floor(tx);
+    const gy = Math.floor(ty);
+    const free = (x: number, y: number) => {
+      const a = Math.floor(x);
+      const b = Math.floor(y);
+      return (a === gx && b === gy) || !this.solidStatic(a, b);
+    };
+    const base = Math.atan2(dy, dx);
+    let ang = base;
+    if ((v.sk ?? 0) < 2.5) {
+      // contourne arbres, rochers, phare et eau ; au-delà de 2,5 s sans progrès il passe quand même
+      const side = v.side ?? 1;
+      for (const o of [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1]) {
+        const a = base + o * side;
+        if (free(v.x + Math.cos(a) * 0.45, v.y + Math.sin(a) * 0.45) && free(v.x + Math.cos(a) * s, v.y + Math.sin(a) * s)) {
+          ang = a;
+          break;
+        }
+      }
+    }
+    v.fx = Math.cos(ang);
+    v.fy = Math.sin(ang);
+    v.x += v.fx * s;
+    v.y += v.fy * s;
     v.moving = true;
     return false;
   }
@@ -1502,10 +1582,13 @@ export class Game {
   private wander(v: Villager, dt: number) {
     v.wt -= dt;
     if (v.wt <= 0) {
-      const a = Math.random() * Math.PI * 2;
-      const r = 2.2 + Math.random() * 1.6;
-      v.wx = C + Math.cos(a) * r;
-      v.wy = C + Math.sin(a) * r;
+      for (let k = 0; k < 8; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 2.2 + Math.random() * 1.6;
+        v.wx = C + Math.cos(a) * r;
+        v.wy = C + Math.sin(a) * r;
+        if (!this.solidStatic(Math.floor(v.wx), Math.floor(v.wy))) break;
+      }
       v.wt = 3 + Math.random() * 4;
     }
     this.vMove(v, v.wx, v.wy, dt, 1.4);
@@ -1632,7 +1715,7 @@ export class Game {
     const ty = n.y + 0.5;
     const d = Math.hypot(v.x - tx, v.y - ty);
     if (d > 0.95) {
-      this.vMove(v, tx - ((tx - v.x) / d) * 0.7, ty - ((ty - v.y) / d) * 0.7, dt); // s'arrête assez près pour travailler
+      this.vMove(v, tx - ((tx - v.x) / d) * 0.7, ty - ((ty - v.y) / d) * 0.7, dt, 2.8, v.target); // s'arrête assez près pour travailler
       return;
     }
     v.working = 0.2;
@@ -1674,7 +1757,7 @@ export class Game {
     const ty = best.y + 0.5;
     const d = Math.hypot(v.x - tx, v.y - ty);
     if (d > 1.05) {
-      this.vMove(v, tx - ((tx - v.x) / d) * 0.8, ty - ((ty - v.y) / d) * 0.8, dt);
+      this.vMove(v, tx - ((tx - v.x) / d) * 0.8, ty - ((ty - v.y) / d) * 0.8, dt, 2.8, 100000 + best.id);
       return;
     }
     v.working = 0.2;

@@ -25,7 +25,8 @@
         </div>
         <div id="cyclebar"><i class="s-day"></i><i class="s-dusk"></i><i class="s-night"></i><i class="s-dawn"></i><b id="cursor"></b></div>
         <div class="gauge oil"><span>Huile du phare</span><div><i id="oil-fill"></i></div><em id="oil-txt"></em></div>
-        <div class="gauge lh"><span>Solidité</span><div><i id="lh-fill"></i></div><em id="lh-txt"></em></div>
+        <div class="gauge lh"><span>Solidité du phare</span><div><i id="lh-fill"></i></div><em id="lh-txt"></em></div>
+        <div class="gauge hp"><span>Ta vie</span><div><i id="hp-fill"></i></div><em id="hp-txt"></em></div>
       </div>
 
       <div id="corner">
@@ -40,6 +41,10 @@
       <button id="b-village" title="Survivants (Tab)"><span id="v-count">0</span> survivants <kbd>Tab</kbd></button>
       <div id="village" class="hidden"></div>
 
+      <div id="minimap">
+        <canvas id="mm"></canvas>
+        <div class="legend"><i class="me"></i>Toi<i class="poi"></i>À explorer<i class="foe"></i>Monstres<i class="gate"></i>Portail</div>
+      </div>
       <div id="mods"></div>
       <div id="toasts"></div>
       <div id="banner"></div>

@@ -1,4 +1,4 @@
-import { BUILDINGS, BuildId, CARD_BY_ID, Cost, CYCLE, Discovery, JOBS, JobId, RES_KEYS, ResKey } from './config';
+import { BUILDINGS, BuildId, CARD_BY_ID, Cost, CYCLE, Discovery, JOBS, JobId, LIGHT, RES_INFO, RES_KEYS, ResKey, TIMES } from './config';
 import { Game, phaseTime } from './game';
 import { Best } from './save';
 
@@ -33,7 +33,14 @@ export class UI {
     for (const k of RES_KEYS) {
       const el = document.createElement('div');
       el.className = 'chip';
-      el.innerHTML = `<img src="${icons[k]}" alt=""><span class="v">0</span>`;
+      const label = k === 'oil' ? 'huile sur toi' : k === 'crystal' ? 'cristaux' : RES_INFO[k].name;
+      const help: Record<ResKey, string> = {
+        wood: 'Bois : murs, torches, réparations.',
+        stone: 'Pierre : pointes, tourelles, remparts.',
+        crystal: 'Cristaux : relancer les bénédictions, améliorations.',
+        oil: 'Huile que tu transportes : passe près du phare pour la verser dans le réservoir.',
+      };
+      el.innerHTML = `<img src="${icons[k]}" alt=""><span class="v">0</span><small>${label}</small><span class="tip">${help[k]}</span>`;
       res.appendChild(el);
       this.resEls[k] = { root: el, val: el.querySelector('.v')!, last: -1 };
     }
@@ -106,6 +113,11 @@ export class UI {
         if (v > r.last && r.last >= 0) {
           r.root.classList.add('pulse');
           setTimeout(() => r.root.classList.remove('pulse'), 130);
+          const gain = document.createElement('b');
+          gain.className = 'gain';
+          gain.textContent = `+${v - r.last}`;
+          r.root.appendChild(gain);
+          setTimeout(() => gain.remove(), 900);
         }
         r.last = v;
       }
@@ -128,13 +140,20 @@ export class UI {
     $('b-skip').style.visibility = pt.phase === 'day' ? 'visible' : 'hidden';
     const oilF = g.oil / g.oilMax;
     $('oil-fill').style.width = `${oilF * 100}%`;
-    $('oil-txt').textContent = `${Math.floor(g.oil)}/${g.oilMax}`;
+    // autonomie : combien de nuits le réservoir tiendrait au régime de base
+    const nights = g.oil / (LIGHT.burnNight * Math.pow(0.75, g.m('thrifty')) * TIMES.night);
+    const auto = nights >= 1 ? `≈ ${nights.toFixed(1).replace('.', ',')} nuit${nights >= 2 ? 's' : ''}` : g.oil > 0 ? '< 1 nuit !' : 'vide !';
+    $('oil-txt').textContent = `${Math.floor(g.oil)}/${g.oilMax} · ${auto}`;
     $('oil-fill').parentElement!.parentElement!.classList.toggle('low', oilF < 0.25);
     $('lh-fill').style.width = `${(g.lhHp / g.lhMax) * 100}%`;
     $('lh-txt').textContent = `${Math.ceil(g.lhHp)}/${g.lhMax}`;
     $('lh-fill').parentElement!.parentElement!.classList.toggle('low', g.lhHp / g.lhMax < 0.3);
 
     const p = g.player;
+    const hpF = p.dead ? 0 : p.hp / g.playerMax;
+    $('hp-fill').style.width = `${hpF * 100}%`;
+    $('hp-txt').textContent = p.dead ? 'K.O.' : p.inside ? 'à l\'abri' : `${Math.ceil(p.hp)}/${g.playerMax}`;
+    $('hp-fill').parentElement!.parentElement!.classList.toggle('low', hpF < 0.35);
     $('hurt').style.opacity = p.dead ? '0.8' : String(Math.max(0, (0.45 - p.hp / g.playerMax) * 1.8));
 
     for (const b of BUILDINGS) {
@@ -170,9 +189,16 @@ export class UI {
           : idle > 0
             ? `<b class="warn">${idle} survivant${idle > 1 ? 's' : ''} sans métier</b> : clique sur <b>+</b> pour l'affecter.`
             : 'Tout le monde travaille. Les camps dans le brouillard cachent d\'autres survivants.';
-        vp.innerHTML = `<h3>Survivants <small>${settled}</small></h3><div class="hint">${hint}</div>` +
-          JOBS.map((j) => `<div class="job"><div><b><span class="ico">${j.icon}</span>${j.name}</b><small>${j.desc}</small>${stat(j.id) > 0 ? `<em>Bilan : ${stat(j.id)} ${j.stat}</em>` : ''}</div>
-            <button data-j="${j.id}" data-d="-1">−</button><span class="n">${counts[j.id] ?? 0}</span><button data-j="${j.id}" data-d="1">+</button></div>`).join('');
+        const free = counts.idle ?? 0;
+        vp.innerHTML = `<h3>Survivants <small>${settled}</small>${free ? `<span class="free">${free} libre${free > 1 ? 's' : ''}</span>` : ''}<kbd>Tab</kbd></h3><div class="hint">${hint}</div><div class="jobs">` +
+          JOBS.map((j) => {
+            const n = counts[j.id] ?? 0;
+            return `<div class="job ${n ? 'on' : ''}" style="--jc:${JOB_COLORS[j.id]}">
+              <div class="top"><span class="ico">${j.icon}</span><b>${j.name}</b><span class="n">${n}</span></div>
+              <small>${j.desc}</small>
+              <em>${stat(j.id) > 0 ? `${stat(j.id)} ${j.stat}` : '&nbsp;'}</em>
+              <div class="ctl"><button data-j="${j.id}" data-d="-1" ${n ? '' : 'disabled'}>−</button><button data-j="${j.id}" data-d="1" ${free ? '' : 'disabled'}>+</button></div></div>`;
+          }).join('') + '</div>';
         vp.querySelectorAll('button').forEach((bt) =>
           bt.addEventListener('click', () => this.cb.setJob((bt as HTMLElement).dataset.j as JobId, Number((bt as HTMLElement).dataset.d) as 1 | -1)),
         );
@@ -329,10 +355,17 @@ export class UI {
     });
   }
 
-  showPause(onResume: () => void, onMenu: () => void) {
+  showPause(g: Game, onResume: () => void, onMenu: () => void) {
+    const mins = Math.floor(g.stats.time / 60);
     this.showScreen(`<div class="card">
       <h1 style="font-size:42px">Pause</h1>
       <p class="sub">La partie est sauvegardée.</p>
+      <div class="stats four">
+        <div><b>${g.night}</b><span>${g.phase === 'night' || g.phase === 'dusk' ? 'nuit en cours' : 'jour en cours'}</span></div>
+        <div><b>${g.stats.kills}</b><span>monstres vaincus</span></div>
+        <div><b>${g.villagers.filter((v) => v.job !== 'follow').length}</b><span>survivants</span></div>
+        <div><b>${mins} min</b><span>de jeu</span></div>
+      </div>
       <div class="row">
         <button class="big" id="p-res">Reprendre</button>
         <button class="big alt" id="p-menu">Menu principal</button>

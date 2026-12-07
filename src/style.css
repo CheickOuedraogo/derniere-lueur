@@ -112,6 +112,7 @@ button:active {
   font-weight: 600;
   font-size: 19px;
   min-width: 96px;
+  width: fit-content;
   transition: transform 0.12s;
 }
 .chip img {
@@ -119,8 +120,55 @@ button:active {
   height: 40px;
   margin: -6px 0 0 -4px;
 }
+.chip {
+  position: relative;
+  pointer-events: auto;
+}
+.chip .v {
+  min-width: 26px;
+}
+.chip small {
+  font-size: 11px;
+  font-weight: 500;
+  opacity: 0.6;
+  white-space: nowrap;
+}
+.chip .tip {
+  display: none;
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
+  width: 220px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(20, 14, 36, 0.95);
+  border: 2px solid var(--edge);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  z-index: 5;
+}
+.chip:hover .tip {
+  display: block;
+}
+.chip .gain {
+  position: absolute;
+  right: -6px;
+  top: -4px;
+  font-size: 14px;
+  color: #8dff9a;
+  text-shadow: 0 1px 0 var(--ink), 0 0 6px rgba(0, 0, 0, 0.6);
+  animation: gain 0.9s ease-out forwards;
+  pointer-events: none;
+}
+@keyframes gain {
+  from { opacity: 1; transform: translateY(4px) scale(0.8); }
+  25% { transform: translateY(-4px) scale(1.15); }
+  to { opacity: 0; transform: translateY(-16px); }
+}
 .chip.pulse {
-  transform: scale(1.12);
+  transform: scale(1.08);
 }
 .chip.zero {
   opacity: 0.55;
@@ -132,7 +180,7 @@ button:active {
   top: 12px;
   left: 50%;
   transform: translateX(-50%);
-  width: 340px;
+  width: 370px;
   padding: 8px 12px 10px;
   border-radius: 20px;
   background: var(--panel);
@@ -222,7 +270,7 @@ button:active {
 .gauge {
   position: relative;
   display: grid;
-  grid-template-columns: 96px 1fr;
+  grid-template-columns: 110px 1fr;
   align-items: center;
   gap: 8px;
   margin-top: 4px;
@@ -245,6 +293,8 @@ button:active {
 }
 .gauge.oil i { background: linear-gradient(#ffd27a, #ff9d1a); }
 .gauge.lh i { background: linear-gradient(#ff8a9a, #ff4d6d); }
+.gauge.hp i { background: linear-gradient(#9dffa0, #3fcf6a); }
+.gauge.hp > div { height: 10px; }
 .gauge em {
   position: absolute;
   right: 8px;
@@ -968,4 +1018,160 @@ button:active {
 }
 #village .hint .warn {
   color: var(--accent);
+}
+
+/* ---------- mini-carte ---------- */
+#minimap {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  padding: 8px 8px 6px;
+  border-radius: 18px;
+  background: var(--panel);
+  border: 2px solid var(--edge);
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.25);
+}
+#mm {
+  position: static;
+  display: block;
+  cursor: default;
+  width: 216px;
+  height: 116px;
+}
+#minimap .legend {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 4px;
+  font-size: 10px;
+  opacity: 0.75;
+  white-space: nowrap;
+}
+#minimap .legend i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 6px;
+  border-radius: 50%;
+  border: 1px solid #2b2142;
+}
+#minimap .legend i:first-child { margin-left: 0; }
+#minimap .legend .me { background: #fff; }
+#minimap .legend .poi { background: #ffd23f; }
+#minimap .legend .foe { background: #ff6b81; }
+#minimap .legend .gate { background: #7b4bd6; }
+
+/* ---------- panneau des survivants (grille) ---------- */
+#village {
+  width: 452px;
+}
+#village h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#village h3 kbd {
+  margin-left: auto;
+}
+#village h3 .free {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--ink);
+  font-size: 12px;
+  animation: blink 0.9s infinite;
+}
+#village .jobs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+#village .job {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  margin: 0;
+  padding: 8px 9px 7px;
+  border: 2px solid transparent;
+  border-left: 4px solid color-mix(in srgb, var(--jc) 55%, transparent);
+}
+#village .job.on {
+  background: color-mix(in srgb, var(--jc) 16%, rgba(255, 255, 255, 0.04));
+  border-left-color: var(--jc);
+}
+#village .job .top {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+#village .job .top b {
+  flex: 1;
+}
+#village .job .n {
+  min-width: 26px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.3);
+  font-size: 15px;
+}
+#village .job small {
+  line-height: 1.25;
+}
+#village .job em {
+  margin: 0;
+}
+#village .job .ctl {
+  display: flex;
+  gap: 6px;
+  margin-top: 3px;
+}
+#village .job .ctl button {
+  flex: 1;
+  height: 24px;
+  width: auto;
+}
+#village .job button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.stats.four {
+  grid-template-columns: repeat(4, 1fr);
+}
+.stats.four b {
+  font-size: 22px;
+}
+
+/* fenêtres étroites : panneau des survivants en liste compacte (ne recouvre pas la barre de construction) */
+@media (max-width: 1340px) {
+  #village {
+    width: 300px;
+  }
+  #village .jobs {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  #village .job {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    padding: 5px 8px;
+  }
+  #village .job small {
+    display: none;
+  }
+  #village .job em {
+    grid-column: 1;
+    grid-row: 2;
+    font-size: 11px;
+  }
+  #village .job .ctl {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    margin: 0;
+  }
+  #village .job .ctl button {
+    width: 30px;
+    flex: none;
+  }
 }
