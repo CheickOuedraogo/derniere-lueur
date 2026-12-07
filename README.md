@@ -24,7 +24,7 @@ Il se joue au clavier et à la souris. Sur téléphone ou tablette, un message i
 | Rester immobile près d'une ressource | Récolte automatique |
 | Clic gauche | Attaquer · dans le phare : concentrer le faisceau |
 | Souris (dans le phare) | Viser avec le faisceau |
-| E | Interagir : monter dans le phare ou en descendre, ouvrir un coffre, sauver un survivant… |
+| E | Interagir : monter dans le phare ou en descendre (seule touche pour en sortir), ouvrir un coffre, sauver un survivant… |
 | Espace | Roulade |
 | 1 à 5 | Choisir une construction · clic pour la poser · clic droit pour annuler |
 | Clic droit | Démolir (rend une partie des ressources) |
@@ -39,12 +39,13 @@ Il se joue au clavier et à la souris. Sur téléphone ou tablette, un message i
 - **Faisceau** : depuis le phare, tu vises avec la souris et le faisceau brûle les monstres. Garder le clic enfoncé le concentre : il fait plus de dégâts mais brûle plus d'huile.
 - **Expéditions** : le brouillard cache le reste de l'île. On y trouve des nappes d'huile, des coffres, des réserves, des sanctuaires et des camps de survivants. Plus tu vas loin, plus le retour avant la nuit est risqué.
 - **Bénédictions** : une carte à choisir parmi 3 à chaque aube, ainsi qu'avec les coffres, les sanctuaires et les boss. Il y en a 25, réparties en trois raretés. Une nouvelle donne coûte des cristaux.
-- **Survivants** : on les sauve dans les camps, puis on leur donne un métier dans le panneau (Tab) :
-  - bûcheron
-  - mineur
-  - gardien du faisceau
-  - archer
-  - réparateur
+- **Survivants** : on les sauve dans les camps, puis on leur donne un métier dans le panneau (Tab). Une icône au-dessus de leur tête indique ce qu'ils font, et le panneau affiche leur bilan :
+  - 🪓 bûcheron et ⛏️ mineur
+  - 🛢️ huilier, qui remplit le réservoir du phare
+  - 🔦 gardien du faisceau
+  - 🏹 archer
+  - 🔧 réparateur
+- **Fiches « Nouveau »** : chaque nouveauté (monstre, bâtiment, lieu, mécanique) est expliquée dans une fiche qui met le jeu en pause. On peut les faire réapparaître depuis l'aide.
 - **Monstres** : un nouveau type apparaît régulièrement, et chacun a sa parade :
   - ombres, vulnérables seulement à la lumière
   - papillons volants

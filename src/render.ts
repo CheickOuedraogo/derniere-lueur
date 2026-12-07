@@ -1,4 +1,4 @@
-import { BuildId, C, ENEMIES, LIGHT, MAP, PLAYER, TH, TW } from './config';
+import { BuildId, C, ENEMIES, EnemyId, LIGHT, MAP, PLAYER, TH, TW } from './config';
 import { Enemy, Game, Villager } from './game';
 import { hash2, Poi, ResNode } from './world';
 
@@ -6,6 +6,8 @@ const OUT = '#2b2142';
 const GOX = MAP * (TW / 2);
 const GOY = 110;
 const FONT = '"Fredoka", "Trebuchet MS", system-ui, sans-serif';
+
+const JOB_ICON: Record<string, string> = { wood: '🪓', stone: '⛏️', oil: '🛢️', keeper: '🔦', archer: '🏹', repair: '🔧', follow: '❗' };
 
 export interface Ghost {
   tx: number;
@@ -820,8 +822,8 @@ export class Renderer {
 
   private drawVillager(v: Villager) {
     const p = this.P(v.x, v.y);
-    const hats: Record<string, string | null> = { wood: '#a0703f', stone: '#9aa5b3', archer: '#4fae4a', repair: '#ffd23f', keeper: '#ff5d6c', idle: null, follow: null };
-    const bodies: Record<string, string> = { wood: '#e07a4a', stone: '#6c7a96', archer: '#3f8f52', repair: '#e0a030', keeper: '#c04a5a', idle: '#8a7ad0', follow: '#7ad97a' };
+    const hats: Record<string, string | null> = { oil: '#3a3040', wood: '#a0703f', stone: '#9aa5b3', archer: '#4fae4a', repair: '#ffd23f', keeper: '#ff5d6c', idle: null, follow: null };
+    const bodies: Record<string, string> = { oil: '#ffb52e', wood: '#e07a4a', stone: '#6c7a96', archer: '#3f8f52', repair: '#e0a030', keeper: '#c04a5a', idle: '#8a7ad0', follow: '#7ad97a' };
     if (v.job === 'wood' || v.job === 'stone' || v.job === 'repair') {
       const sw = v.working > 0 ? Math.sin(v.t * 18) * 0.8 : 0.3;
       const hand = { x: p.x + 7, y: p.y - 14 };
@@ -840,9 +842,35 @@ export class Renderer {
     this.drawPerson(p.x, p.y, bodies[v.job], hats[v.job], v.job === 'follow' ? 1 : 0, v.t, v.moving, v.flash > 0);
     if (v.carry > 0) {
       if (v.carryKind === 'wood') this.line({ x: p.x - 10, y: p.y - 34 }, { x: p.x + 10, y: p.y - 38 }, 5, '#b5703f');
+      else if (v.carryKind === 'oil') this.barrelAt(p.x, p.y - 34);
       else this.circle(p.x, p.y - 38, 6, '#b9c3cf');
     }
+    // icône du métier au-dessus de la tête
+    const icon = JOB_ICON[v.job];
+    if (icon) {
+      const c = this.ctx;
+      const by = p.y - (v.carry > 0 ? 58 : 48) + Math.sin(v.t * 3) * 1.5;
+      c.fillStyle = 'rgba(30,20,50,0.75)';
+      c.beginPath();
+      c.arc(p.x, by, 10, 0, Math.PI * 2);
+      c.fill();
+      c.font = '12px sans-serif';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText(icon, p.x, by + 1);
+    }
     if (v.hp < v.max) this.bar(p.x, p.y + 5, 22, v.hp / v.max, '#8dff9a');
+  }
+
+  private barrelAt(x: number, y: number) {
+    this.ctx.fillStyle = '#b5703f';
+    this.ctx.strokeStyle = OUT;
+    this.ctx.lineWidth = 2;
+    this.ctx.beginPath();
+    this.ctx.roundRect(x - 6, y - 9, 12, 14, 3);
+    this.ctx.fill();
+    this.ctx.stroke();
+    this.line({ x: x - 6, y: y - 3 }, { x: x + 6, y: y - 3 }, 2, OUT);
   }
 
   private eyesAt(cx: number, cy: number, sp: number, r: number, e: Enemy, angry: boolean, col = '#ffffff') {
@@ -1526,6 +1554,47 @@ export class Renderer {
   /* ------------------------------------------------------------------ */
   /* icônes pour l'interface (dessinées avec le même moteur)             */
   /* ------------------------------------------------------------------ */
+
+  /** portrait d'un monstre (fiches « nouveau monstre ») */
+  makeEnemyIcon(type: EnemyId, size = 160): string {
+    const cv = document.createElement('canvas');
+    cv.width = size;
+    cv.height = size;
+    const saved = { ctx: this.ctx, camX: this.camX, camY: this.camY, vw: this.vw, vh: this.vh, eyes: this.eyes };
+    this.ctx = cv.getContext('2d')!;
+    const R = ENEMIES[type].radius;
+    const k = Math.min(3, 1.25 / R) * (size / 160);
+    this.ctx.translate(size / 2, size * 0.72);
+    this.ctx.scale(k, k);
+    this.ctx.translate(-size / 2, -size * 0.72);
+    this.vw = size;
+    this.vh = size;
+    this.camX = 0;
+    this.camY = -size * 0.22 + (ENEMIES[type].flying ? -30 : 0);
+    this.eyes = [];
+    const fake = { isLit: () => true, time: 0 } as unknown as Game;
+    const e = {
+      id: 0, type, x: 0, y: 0, hp: 1, max: 1, kx: 0, ky: 0, cd: 0, flash: 0, t: 0.3, fx: 1, fy: 1, summon: 5, dmgMul: 1, spdMul: 1, dead: false,
+      wob: 0, attacking: 0, burrow: false, stun: 0, immT: 0, burning: 0,
+    } as Enemy;
+    this.drawEnemy(fake, e, 0.3);
+    Object.assign(this, saved);
+    return cv.toDataURL();
+  }
+
+  /** portrait d'un survivant */
+  makeSurvivorIcon(size = 160): string {
+    const cv = document.createElement('canvas');
+    cv.width = size;
+    cv.height = size;
+    const saved = { ctx: this.ctx };
+    this.ctx = cv.getContext('2d')!;
+    this.ctx.translate(size / 2, size * 0.8);
+    this.ctx.scale(3.2 * (size / 160), 3.2 * (size / 160));
+    this.drawPerson(0, 0, '#7ad97a', '#a0703f', 1, 0.4, false, false);
+    Object.assign(this, saved);
+    return cv.toDataURL();
+  }
 
   makeLighthouseIcon(size = 200): string {
     const cv = document.createElement('canvas');

@@ -865,3 +865,107 @@ button:active {
   padding: 9px 18px;
   font-size: 15px;
 }
+
+/* ---------- fiche « nouveau ! » ---------- */
+#infobox {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at center, rgba(40, 20, 90, 0.35), rgba(15, 8, 40, 0.75));
+  backdrop-filter: blur(3px);
+  z-index: 12;
+}
+#infobox.hidden {
+  display: none;
+}
+.card.info {
+  position: relative;
+  width: min(500px, 92vw);
+  padding-top: 22px;
+}
+.card.info .new {
+  position: absolute;
+  top: -16px;
+  left: 50%;
+  transform: translateX(-50%) rotate(-3deg);
+  padding: 4px 18px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #2a1a40;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.3);
+}
+.card.info .art {
+  width: 116px;
+  height: 116px;
+  margin: 0 auto 6px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.04));
+  border: 3px solid rgba(255, 255, 255, 0.2);
+  overflow: hidden;
+}
+.card.info .art img {
+  width: 104px;
+  height: 104px;
+  object-fit: contain;
+}
+.card.info .art span {
+  font-size: 58px;
+}
+.card.info h2 {
+  margin: 4px 0 8px;
+  font-size: 28px;
+  color: var(--accent);
+}
+.card.info p {
+  margin: 0 0 12px;
+  line-height: 1.4;
+}
+.card.info ul {
+  margin: 0 0 16px;
+  padding: 12px 14px 12px 32px;
+  text-align: left;
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.2);
+  line-height: 1.45;
+}
+.card.info li + li {
+  margin-top: 6px;
+}
+.card .paused {
+  display: block;
+  margin-top: 10px;
+  opacity: 0.6;
+  font-size: 12px;
+  text-align: center;
+}
+#h-reset {
+  margin-left: 10px;
+  padding: 8px 14px;
+  font-size: 13px;
+}
+#village .job .ico {
+  display: inline-block;
+  width: 22px;
+}
+#village .job em {
+  display: block;
+  margin-top: 2px;
+  font-style: normal;
+  font-size: 12px;
+  color: #8dff9a;
+}
+#village h3 small {
+  opacity: 0.6;
+  font-size: 0.8em;
+}
+#village .hint .warn {
+  color: var(--accent);
+}

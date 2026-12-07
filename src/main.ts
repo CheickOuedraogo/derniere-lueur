@@ -4,13 +4,13 @@ import '@fontsource/fredoka/600.css';
 import '@fontsource/fredoka/700.css';
 import './style.css';
 import { Sfx } from './audio';
-import { BUILDINGS, BUILD_BY_ID, BuildId, C, PLAYER, TIMES } from './config';
+import { BUILDINGS, BUILD_BY_ID, BuildId, C, discoveryFor, ENEMIES, EnemyId, PLAYER, TIMES } from './config';
 import { Game, Hooks } from './game';
 import { Ghost, Renderer } from './render';
 import { clearSave, loadBest, loadSave, saveBest, writeSave } from './save';
 import { UI } from './ui';
 
-type State = 'menu' | 'playing' | 'paused' | 'cards' | 'over';
+type State = 'menu' | 'playing' | 'paused' | 'cards' | 'info' | 'over';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const renderer = new Renderer(canvas);
@@ -30,6 +30,20 @@ let saveTimer = 0;
 let cardIds: string[] = [];
 let rerolls = 0;
 
+// fiches « nouveau ! » déjà lues (mémorisées dans le navigateur, toutes parties confondues)
+const SEEN_KEY = 'derniere-lueur:seen:v1';
+let seen = new Set<string>();
+try {
+  seen = new Set(JSON.parse(localStorage.getItem(SEEN_KEY) ?? '[]'));
+} catch {
+  /* ignore */
+}
+const infoQueue: string[] = [];
+function queueInfo(key: string) {
+  if (seen.has(key) || infoQueue.includes(key) || !discoveryFor(key)) return;
+  infoQueue.push(key);
+}
+
 const keys = new Set<string>();
 const mouse = { x: window.innerWidth / 2, y: window.innerHeight / 2, left: false };
 
@@ -40,6 +54,7 @@ const hooks: Hooks = {
     ui.banner(t, s, k);
     sfx.play('banner');
   },
+  discover: (key) => queueInfo(key),
 };
 
 // icônes de l'interface dessinées avec le moteur du jeu
@@ -51,6 +66,8 @@ const icons: Record<string, string> = {
   lighthouse: renderer.makeLighthouseIcon(),
 };
 for (const b of BUILDINGS) icons[b.id] = renderer.makeIcon(b.id);
+icons.survivor = renderer.makeSurvivorIcon();
+for (const id of Object.keys(ENEMIES)) icons[`enemy:${id}`] = renderer.makeEnemyIcon(id as EnemyId);
 
 const ui = new UI(
   {
@@ -109,6 +126,9 @@ function start(save: unknown) {
   ui.hideScreen();
   ui.showHud(true);
   ui.toggleVillage(false);
+  infoQueue.length = 0;
+  queueInfo('start');
+  queueInfo('build');
   if (!save) {
     writeSave(game.serialize());
     ui.banner('JOUR 1', 'Le phare ne tient qu\'avec de l\'huile. Explore et prépare la nuit.', 'day');
@@ -135,6 +155,34 @@ function resume() {
 function openHelp() {
   if (state === 'playing') state = 'paused';
   ui.showHelp(closeHelp);
+  document.getElementById('h-reset')?.addEventListener('click', () => {
+    seen.clear();
+    localStorage.removeItem(SEEN_KEY);
+    ui.toast('Les explications « Nouveau » réapparaîtront au fil de la partie.', 'good');
+    if (game) game['known'].clear();
+  });
+}
+
+function openInfo() {
+  if (!game) return;
+  const key = infoQueue.shift()!;
+  const d = discoveryFor(key);
+  if (!d) return;
+  state = 'info';
+  mouse.left = false;
+  keys.clear();
+  sfx.play('card');
+  ui.showInfo(d, d.img ? (icons[d.img] ?? null) : null, closeInfo);
+  seen.add(key);
+  localStorage.setItem(SEEN_KEY, JSON.stringify([...seen]));
+}
+
+function closeInfo() {
+  if (state !== 'info') return;
+  ui.hideInfo();
+  state = 'playing';
+  // la fiche des survivants ouvre directement leur panneau
+  if (game && game.villagers.some((v) => v.job === 'idle')) ui.toggleVillage(true);
 }
 
 function closeHelp() {
@@ -258,6 +306,10 @@ window.addEventListener('keydown', (e) => {
 
   if (ui.helpOpen()) {
     if (e.code === 'Escape' || e.code === 'KeyH' || e.code === 'Enter') closeHelp();
+    return;
+  }
+  if (state === 'info') {
+    if (e.code === 'Enter' || e.code === 'Space' || e.code === 'Escape' || e.code === 'KeyE' || e.code === 'NumpadEnter') closeInfo();
     return;
   }
   if (state === 'cards') {
@@ -393,7 +445,13 @@ function frame(now: number) {
         if (!game.over) writeSave(game.serialize());
       }
       if (game.over) handleOver();
-      else if (game.cardQueue > 0 && game.phase !== 'dawn') openCards();
+      else if (infoQueue.length) openInfo();
+      else if (game.cardQueue > 0 && game.phase !== 'dawn') {
+        if (!seen.has('cards')) {
+          queueInfo('cards');
+          openInfo();
+        } else openCards();
+      }
     } else if (state === 'over') game.update(dt);
     renderer.follow(game, dt);
     if (buildSel && state === 'playing') {

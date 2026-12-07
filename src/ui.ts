@@ -1,4 +1,4 @@
-import { BUILDINGS, BuildId, CARD_BY_ID, Cost, CYCLE, JOBS, JobId, RES_KEYS, ResKey } from './config';
+import { BUILDINGS, BuildId, CARD_BY_ID, Cost, CYCLE, Discovery, JOBS, JobId, RES_KEYS, ResKey } from './config';
 import { Game, phaseTime } from './game';
 import { Best } from './save';
 
@@ -17,7 +17,7 @@ export interface UICallbacks {
 export type Icons = Record<string, string>;
 
 const RARITY = { common: 'Commune', rare: 'Rare', epic: 'Épique' };
-const JOB_COLORS: Record<string, string> = { wood: '#e07a4a', stone: '#6c7a96', keeper: '#c04a5a', archer: '#3f8f52', repair: '#e0a030' };
+const JOB_COLORS: Record<string, string> = { oil: '#ffb52e', wood: '#e07a4a', stone: '#6c7a96', keeper: '#c04a5a', archer: '#3f8f52', repair: '#e0a030' };
 
 export class UI {
   private resEls = {} as Record<ResKey, { root: HTMLElement; val: HTMLElement; last: number }>;
@@ -161,11 +161,17 @@ export class UI {
     if (!vp.classList.contains('hidden')) {
       const counts: Record<string, number> = {};
       for (const v of g.villagers) counts[v.job] = (counts[v.job] ?? 0) + 1;
-      const sig = JSON.stringify(counts);
+      const stat = (id: string) => Math.round(g.jobStats[id] ?? 0);
+      const sig = JSON.stringify(counts) + JOBS.map((j) => stat(j.id)).join(',');
       if (sig !== this.villageSig) {
         this.villageSig = sig;
-        vp.innerHTML = `<h3>Survivants</h3><div class="hint">${idle} sans métier · trouve-en d'autres dans les camps (tente + feu)</div>` +
-          JOBS.map((j) => `<div class="job"><div><b><span class="dot" style="background:${JOB_COLORS[j.id]}"></span>${j.name}</b><small>${j.desc}</small></div>
+        const hint = settled === 0
+          ? 'Personne pour l\'instant. Explore le brouillard : les <b>camps</b> (tente + feu de camp) cachent des survivants à sauver avec <kbd>E</kbd>.'
+          : idle > 0
+            ? `<b class="warn">${idle} survivant${idle > 1 ? 's' : ''} sans métier</b> : clique sur <b>+</b> pour l'affecter.`
+            : 'Tout le monde travaille. Les camps dans le brouillard cachent d\'autres survivants.';
+        vp.innerHTML = `<h3>Survivants <small>${settled}</small></h3><div class="hint">${hint}</div>` +
+          JOBS.map((j) => `<div class="job"><div><b><span class="ico">${j.icon}</span>${j.name}</b><small>${j.desc}</small>${stat(j.id) > 0 ? `<em>Bilan : ${stat(j.id)} ${j.stat}</em>` : ''}</div>
             <button data-j="${j.id}" data-d="-1">−</button><span class="n">${counts[j.id] ?? 0}</span><button data-j="${j.id}" data-d="1">+</button></div>`).join('');
         vp.querySelectorAll('button').forEach((bt) =>
           bt.addEventListener('click', () => this.cb.setJob((bt as HTMLElement).dataset.j as JobId, Number((bt as HTMLElement).dataset.d) as 1 | -1)),
@@ -251,9 +257,27 @@ export class UI {
   showHelp(onClose: () => void) {
     const box = $('helpbox');
     box.innerHTML = `<div class="card wide"><h1 style="text-align:center;font-size:40px">Comment jouer</h1>${this.helpHtml()}
-      <div class="row"><button class="big" id="h-close">Compris !</button></div></div>`;
+      <div class="row"><button class="big" id="h-close">Compris !</button><button id="h-reset">Revoir les explications « Nouveau »</button></div>
+      <small class="paused">⏸ Le temps est en pause pendant que tu lis</small></div>`;
     box.classList.remove('hidden');
     $('h-close').addEventListener('click', onClose);
+  }
+
+  /** fiche « nouveau ! » : explique une nouveauté, le jeu est en pause */
+  showInfo(d: Discovery, img: string | null, onClose: () => void) {
+    const box = $('infobox');
+    const art = img ? `<img src="${img}" alt="">` : `<span>${d.emoji ?? '❔'}</span>`;
+    box.innerHTML = `<div class="card info"><div class="new">Nouveau</div><div class="art">${art}</div><h2>${d.title}</h2><p>${d.text}</p>
+      <ul>${d.how.map((h) => `<li>${h}</li>`).join('')}</ul>
+      <div class="row"><button class="big" id="i-close">Compris <kbd>Entrée</kbd></button></div><small class="paused">⏸ Le temps est en pause</small></div>`;
+    box.classList.remove('hidden');
+    $('i-close').addEventListener('click', onClose);
+  }
+  hideInfo() {
+    $('infobox').classList.add('hidden');
+  }
+  infoOpen() {
+    return !$('infobox').classList.contains('hidden');
   }
 
   hideHelp() {

@@ -93,6 +93,7 @@ export interface Proj {
   dmg: number;
   life: number;
   target: Enemy | null;
+  src?: 'archer';
 }
 
 export interface Particle {
@@ -173,6 +174,8 @@ export interface Hooks {
   toast: (msg: string, kind?: 'info' | 'good' | 'bad' | 'warn') => void;
   sfx: (name: string) => void;
   banner: (title: string, sub: string, kind: 'day' | 'night' | 'boss' | 'info') => void;
+  /** une nouveauté à expliquer (fiche « nouveau ! », le jeu se met en pause) */
+  discover?: (key: string) => void;
 }
 
 const ti = (x: number, y: number) => y * MAP + x;
@@ -246,6 +249,9 @@ export class Game {
   beamManned = false;
   prompt: Prompt | null = null;
   cardQueue = 0;
+  /** ce qu'ont accompli les survivants, par métier */
+  jobStats: Record<string, number> = {};
+  private known = new Set<string>();
   nightLhDmg = 0;
   cardRare = false;
   private oilAcc = 0;
@@ -590,6 +596,7 @@ export class Game {
       turn = 14;
       mult = this.input.attack ? 1.8 : 1;
     } else if (keepers > 0 || this.m('keeperPlus')) {
+      if (keepers > 0 && this.beamActive) this.js('keeper', dt);
       mult = (keepers > 0 ? 0.55 + 0.15 * (keepers - 1) : 0) + (this.m('keeperPlus') ? 0.45 : 0);
       let best: Enemy | null = null;
       let bd = LIGHT.beamLen;
@@ -637,7 +644,10 @@ export class Game {
 
   private enterPhase(ph: Phase) {
     this.phase = ph;
-    if (ph === 'dusk') this.planNight();
+    if (ph === 'dusk') {
+      this.planNight();
+      this.discover('dusk');
+    }
     else if (ph === 'night') {
       this.nightT = 0;
       this.warnedDry = false;
@@ -662,11 +672,11 @@ export class Game {
 
   private planNight() {
     const n = this.night;
-    const gateCount = Math.min(4, 1 + Math.floor((n - 1) / 3));
+    const gateCount = Math.min(4, 1 + Math.floor((n - 1) / 2));
     const ids = [0, 1, 2, 3].sort(() => Math.random() - 0.5).slice(0, gateCount);
     this.gates = ids;
 
-    let pts = 6 + n * 4.5 + Math.pow(n, 1.55) + Math.pow(n, 2) * 0.3;
+    let pts = 9 + n * 6 + Math.pow(n, 1.6) + Math.pow(n, 2) * 0.35;
     this.event = 'none';
     if (n >= 8 && n % 5 !== 0 && Math.random() < 0.4) {
       const pool: NightEvent[] = ['fog'];
@@ -701,11 +711,18 @@ export class Game {
     }
     list.sort(() => Math.random() - 0.5);
     const dur = TIMES.night * 0.82;
-    const q: SpawnEntry[] = list.map((type, i) => ({
-      t: (i / list.length) * dur + (Math.random() * dur) / list.length,
-      type,
-      gate: ids[Math.floor(Math.random() * ids.length)],
-    }));
+    // à partir de la nuit 3, les monstres arrivent par vagues groupées (chaque vague par un seul portail)
+    const packs = n < 3 ? 0 : Math.min(5, 2 + Math.floor(n / 4));
+    const q: SpawnEntry[] = packs
+      ? list.map((type, i) => {
+          const k = Math.floor((i / list.length) * packs);
+          return { t: (k / packs) * dur + 2 + Math.random() * 7, type, gate: ids[k % ids.length] };
+        })
+      : list.map((type, i) => ({
+          t: (i / list.length) * dur + (Math.random() * dur) / list.length,
+          type,
+          gate: ids[Math.floor(Math.random() * ids.length)],
+        }));
     const boss = this.bossKind();
     if (boss) q.push({ t: 4, type: boss, gate: ids[0] });
     q.sort((a, b) => a.t - b.t);
@@ -730,9 +747,9 @@ export class Game {
     this.projs = [];
     this.queue = [];
     this.stats.nights = this.night;
-    this.lhHp = Math.min(this.lhMax, this.lhHp + this.lhMax * 0.25);
+    this.lhHp = Math.min(this.lhMax, this.lhHp + this.lhMax * 0.15);
     for (const b of this.buildings.values()) {
-      b.hp = Math.min(b.max, b.hp + b.max * 0.4);
+      b.hp = Math.min(b.max, b.hp + b.max * 0.25);
       if (b.out) {
         b.out = false;
         this.flowDirty = true;
@@ -777,6 +794,8 @@ export class Game {
     if (regrown) this.flowDirty = true;
     this.pois = this.pois.filter((p) => !p.used);
     this.spawnPois(2);
+    for (const b of BUILDINGS) if (b.unlock === this.night) this.discover(`build:${b.id}`);
+    if (this.night === 2) this.discover('upgrade');
     const unlocked = BUILDINGS.filter((b) => b.unlock === this.night).map((b) => b.name);
     let sub = 'Explore, récolte, ramène de l\'huile au phare.';
     if (unlocked.length) sub = `Nouveau : ${unlocked.join(', ')} !`;
@@ -863,6 +882,7 @@ export class Game {
         break;
       case 'recruit':
         this.addVillager(DOOR.x + 0.5, DOOR.y + 0.3, 'idle');
+        this.discover('survivor');
         this.stats.rescued++;
         break;
       case 'bloodPact':
@@ -904,8 +924,7 @@ export class Game {
     if (p.inside) {
       p.gathering = -1;
       p.hp = Math.min(this.playerMax, p.hp + 8 * dt);
-      if (inp.mvx !== 0 || inp.mvy !== 0) this.leaveLighthouse();
-      return;
+      return; // on ne redescend qu'avec E
     }
 
     p.aim = Math.atan2(inp.my - p.y, inp.mx - p.x);
@@ -978,6 +997,7 @@ export class Game {
     const info = NODE_INFO[n.kind];
     this.res[info.res] += info.amount;
     this.stats.gathered += info.amount;
+    if (info.res === 'oil') this.discover('oil');
     this.hooks.sfx(n.kind === 'tree' ? 'chop' : 'gather');
     this.floatText(n.x + 0.5, n.y + 0.5, 50, `+${info.amount} ${RES_INFO[info.res].name}`, RES_INFO[info.res].color, true);
     this.removeNode(n);
@@ -1110,6 +1130,7 @@ export class Game {
     for (const poi of this.pois) {
       if (poi.used) continue;
       const d = Math.hypot(p.x - (poi.x + 0.5), p.y - (poi.y + 0.5));
+      if (d < 4.5) this.discover(`poi:${poi.kind}`);
       if (d >= bd) continue;
       bd = d;
       const label = { chest: 'Ouvrir le coffre', cache: 'Prendre l\'huile', shrine: 'Prier au sanctuaire', camp: 'Sauver le survivant' }[poi.kind];
@@ -1123,6 +1144,16 @@ export class Game {
       best = { x: b.x + 0.5, y: b.y + 0.5, label: 'Rallumer (1 huile)', act: () => this.relight(b, true) };
     }
     return best;
+  }
+
+  discover(key: string) {
+    if (this.known.has(key)) return;
+    this.known.add(key);
+    this.hooks.discover?.(key);
+  }
+
+  private js(job: string, n: number) {
+    this.jobStats[job] = (this.jobStats[job] ?? 0) + n;
   }
 
   interact() {
@@ -1185,6 +1216,7 @@ export class Game {
       const o = rnd(25, 40);
       this.res.oil += o;
       this.res.wood += 4;
+      this.discover('oil');
       this.floatText(x, y, 60, `+${o} huile`, '#ffb52e', true);
       this.burst(x, y, 14, '#ffb52e', 6, 3, 0.6);
       this.hooks.toast('🛢️ Ramène l\'huile au phare pour remplir le réservoir.', 'info');
@@ -1289,7 +1321,7 @@ export class Game {
     if (Math.hypot(tx + 0.5 - p.x, ty + 0.5 - p.y) > PLAYER.buildRange) return { ok: false, msg: 'Trop loin pour réparer' };
     if (isLh(tx, ty)) {
       if (this.lhHp >= this.lhMax) return { ok: false, msg: 'Le phare est intact' };
-      const cost: Cost = { wood: 6, stone: 4 };
+      const cost: Cost = { wood: 10, stone: 8 };
       if (!this.canAfford(cost)) return { ok: false, msg: `Il manque ${this.missing(cost)}` };
       this.pay(cost);
       this.lhHp = Math.min(this.lhMax, this.lhHp + this.lhMax * 0.15);
@@ -1330,6 +1362,7 @@ export class Game {
   }
 
   damageLighthouse(d: number) {
+    this.discover('leak');
     this.lhHp -= d;
     this.nightLhDmg += d;
     // chaque coup fissure le réservoir : de l'huile s'échappe
@@ -1391,7 +1424,7 @@ export class Game {
               second = e;
             }
           }
-          this.shoot(bx, by, second ?? target, dmg);
+          this.shoot(bx, by, second ?? target, dmg * 0.6);
         }
         this.hooks.sfx('turret');
       }
@@ -1412,9 +1445,9 @@ export class Game {
     return best;
   }
 
-  private shoot(x: number, y: number, target: Enemy, dmg: number) {
+  private shoot(x: number, y: number, target: Enemy, dmg: number, src?: 'archer') {
     const a = Math.atan2(target.y - y, target.x - x);
-    this.projs.push({ kind: 'arrow', x, y, tx: target.x, ty: target.y, dx: Math.cos(a), dy: Math.sin(a), speed: 15, dmg, life: 1.5, target });
+    this.projs.push({ kind: 'arrow', x, y, tx: target.x, ty: target.y, dx: Math.cos(a), dy: Math.sin(a), speed: 15, dmg, life: 1.5, target, src });
   }
 
   /* ------------------------------------------------------------------ */
@@ -1495,20 +1528,18 @@ export class Game {
         if (Math.hypot(tx - v.x, ty - v.y) > 1.2) this.vMove(v, tx, ty, dt, 4.2);
         if (Math.hypot(v.x - C, v.y - C) < 4) {
           v.job = 'idle';
+          this.discover('survivor');
           this.hooks.toast(`🏠 ${v.name} est à l'abri ! Donne-lui un métier (touche Tab).`, 'good');
           this.hooks.sfx('upgrade');
         }
         continue;
       }
-      const wantInside = v.job === 'keeper' || (night && (v.job === 'wood' || v.job === 'stone' || v.job === 'idle'));
+      const wantInside = v.job === 'keeper' || (night && (v.job === 'wood' || v.job === 'stone' || v.job === 'oil' || v.job === 'idle'));
       if (wantInside) {
         if (v.inside) continue;
         if (this.vMove(v, DOOR.x, DOOR.y, dt, 3.2)) {
           v.inside = true;
-          if (v.carry) {
-            this.res[v.carryKind] += v.carry;
-            v.carry = 0;
-          }
+          if (v.carry) this.deposit(v);
         }
         continue;
       }
@@ -1523,7 +1554,8 @@ export class Game {
           break;
         case 'wood':
         case 'stone':
-          this.gatherJob(v, dt, v.job === 'wood' ? 'tree' : 'rock');
+        case 'oil':
+          this.gatherJob(v, dt, v.job === 'wood' ? 'tree' : v.job === 'stone' ? 'rock' : 'oil');
           break;
         case 'archer': {
           const idx = archers.indexOf(v);
@@ -1538,7 +1570,7 @@ export class Game {
             if (v.cd <= 0) {
               v.cd = 1.1 / rate;
               v.working = 0.2;
-              this.shoot(v.x, v.y, e, 9);
+              this.shoot(v.x, v.y, e, 12, 'archer');
               this.hooks.sfx('turret');
             }
           }
@@ -1552,13 +1584,29 @@ export class Game {
     this.villagers = this.villagers.filter((v) => v.hp > 0);
   }
 
-  private gatherJob(v: Villager, dt: number, kind: 'tree' | 'rock') {
+  /** un survivant dépose sa récolte au phare (l'huile va directement dans le réservoir) */
+  private deposit(v: Villager) {
+    const n = v.carry;
+    v.carry = 0;
+    if (v.carryKind === 'oil') {
+      const room = Math.max(0, this.oilMax - this.oil);
+      const into = Math.min(room, n);
+      this.oil += into;
+      this.res.oil += n - into;
+      this.js('oil', n);
+      this.floatText(DOOR.x, DOOR.y, 70, `${v.name} : +${n} huile au phare`, RES_INFO.oil.color, true);
+      for (let i = 0; i < 6; i++) this.part(DOOR.x, DOOR.y, 30, '#ffb52e', 3, 0.6, 4);
+    } else {
+      this.res[v.carryKind] += n;
+      this.js(v.carryKind, n);
+      this.floatText(DOOR.x, DOOR.y, 50, `${v.name} : +${n} ${RES_INFO[v.carryKind].name}`, RES_INFO[v.carryKind].color, false);
+    }
+    this.hooks.sfx('gather');
+  }
+
+  private gatherJob(v: Villager, dt: number, kind: 'tree' | 'rock' | 'oil') {
     if (v.carry > 0) {
-      if (this.vMove(v, DOOR.x, DOOR.y, dt)) {
-        this.res[v.carryKind] += v.carry;
-        this.floatText(DOOR.x, DOOR.y, 40, `+${v.carry} ${RES_INFO[v.carryKind].name}`, RES_INFO[v.carryKind].color, false);
-        v.carry = 0;
-      }
+      if (this.vMove(v, DOOR.x, DOOR.y, dt)) this.deposit(v);
       return;
     }
     let n = v.target >= 0 ? this.nodes[v.target] : null;
@@ -1567,7 +1615,7 @@ export class Game {
       let bd = 1e9;
       for (const c of this.nodes) {
         if (!c.alive || c.kind !== kind) continue;
-        if (Math.hypot(c.x - C, c.y - C) > 14 || !this.explored[ti(c.x, c.y)]) continue;
+        if (Math.hypot(c.x - C, c.y - C) > (kind === 'oil' ? 22 : 14) || !this.explored[ti(c.x, c.y)]) continue;
         const d = Math.hypot(c.x - v.x, c.y - v.y);
         if (d < bd) {
           bd = d;
@@ -1584,7 +1632,7 @@ export class Game {
     const ty = n.y + 0.5;
     const d = Math.hypot(v.x - tx, v.y - ty);
     if (d > 0.95) {
-      this.vMove(v, tx - ((tx - v.x) / d) * 0.85, ty - ((ty - v.y) / d) * 0.85, dt);
+      this.vMove(v, tx - ((tx - v.x) / d) * 0.7, ty - ((ty - v.y) / d) * 0.7, dt); // s'arrête assez près pour travailler
       return;
     }
     v.working = 0.2;
@@ -1599,7 +1647,7 @@ export class Game {
     }
     if (v.prog >= 1) {
       v.prog = 0;
-      v.carry = NODE_INFO[n.kind].amount;
+      v.carry = n.kind === 'oil' ? Math.ceil(NODE_INFO.oil.amount * 0.5) : NODE_INFO[n.kind].amount;
       v.carryKind = NODE_INFO[n.kind].res;
       this.removeNode(n);
       v.target = -1;
@@ -1626,7 +1674,7 @@ export class Game {
     const ty = best.y + 0.5;
     const d = Math.hypot(v.x - tx, v.y - ty);
     if (d > 1.05) {
-      this.vMove(v, tx - ((tx - v.x) / d) * 0.9, ty - ((ty - v.y) / d) * 0.9, dt);
+      this.vMove(v, tx - ((tx - v.x) / d) * 0.8, ty - ((ty - v.y) / d) * 0.8, dt);
       return;
     }
     v.working = 0.2;
@@ -1641,6 +1689,7 @@ export class Game {
     }
     if (this.res.wood < 1) return;
     const amount = 22 * dt;
+    this.js('repair', Math.min(amount, best.max - best.hp));
     best.hp = Math.min(best.max, best.hp + amount);
     v.prog += amount / 30;
     if (v.prog >= 1) {
@@ -1668,7 +1717,7 @@ export class Game {
   spawnEnemy(type: EnemyId, x: number, y: number, scaled = true): Enemy {
     const def = ENEMIES[type];
     const n = this.night;
-    let hpMul = 1 + 0.09 * (n - 1) + 0.004 * (n - 1) ** 2;
+    let hpMul = 1 + 0.12 * (n - 1) + 0.006 * (n - 1) ** 2;
     let dmgMul = 1 + 0.05 * (n - 1) + 0.002 * (n - 1) ** 2;
     const spdMul = Math.min(1.3, 1 + 0.012 * (n - 1)) * (this.event === 'blood' ? 1.15 : 1);
     if (def.boss) {
@@ -1684,6 +1733,7 @@ export class Game {
       burrow: type === 'digger', stun: 0, immT: 0, burning: 0,
     };
     this.enemies.push(e);
+    this.discover(`enemy:${type}`);
     return e;
   }
 
@@ -2152,6 +2202,7 @@ export class Game {
         const d = Math.hypot(dx, dy);
         if (d < 0.35) {
           if (p.target && !p.target.dead) {
+            if (p.src === 'archer' && p.target.hp <= p.dmg) this.js('archer', 1);
             this.damageEnemy(p.target, p.dmg, { kx: (dx / (d || 1)) * 1.2, ky: (dy / (d || 1)) * 1.2, from: { x: p.x - p.dx * 2, y: p.y - p.dy * 2 } });
           }
           p.life = 0;
@@ -2246,6 +2297,7 @@ export class Game {
       queue: this.queue,
       gates: this.gates,
       stats: this.stats,
+      js: this.jobStats,
       savedAt: Date.now(),
     };
   }
@@ -2302,5 +2354,6 @@ export class Game {
     this.queue = s.queue ?? [];
     this.gates = s.gates ?? [];
     Object.assign(this.stats, s.stats);
+    if (s.js && typeof s.js === 'object') this.jobStats = { ...s.js };
   }
 }
