@@ -1,5 +1,6 @@
 import { BUILDINGS, BuildId, CARD_BY_ID, Cost, CYCLE, Discovery, JOBS, JobId, LIGHT, RES_INFO, RES_KEYS, ResKey, TIMES } from './config';
 import { Game, phaseTime } from './game';
+import { Achievement, ACHIEVEMENTS, ScoreEntry, scoreOf, TOP } from './achievements';
 import { Best } from './save';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -326,7 +327,13 @@ export class UI {
       </p></div>`);
   }
 
-  showMenu(save: { night: number; savedAt: number } | null, best: Best, onContinue: () => void, onNew: () => void) {
+  showMenu(
+    save: { night: number; savedAt: number } | null,
+    best: Best,
+    onContinue: () => void,
+    onNew: () => void,
+    nav: { achieved: number; onScores: () => void; onAchievements: () => void },
+  ) {
     this.showHud(false);
     const ago = save ? this.ago(save.savedAt) : '';
     this.showScreen(`<div class="card">
@@ -336,13 +343,19 @@ export class UI {
       <div class="row">
         ${save ? `<button class="big" id="m-cont">Continuer<small>Nuit ${save.night} · sauvegardé ${ago}</small></button>` : ''}
         <button class="big ${save ? 'alt' : ''}" id="m-new">${save ? 'Nouvelle partie' : 'Jouer'}</button>
-        <button class="big alt" id="m-help" style="font-size:16px;padding:9px">Comment jouer</button>
+        <div class="duo">
+          <button class="big alt small" id="m-scores">🏆 Classement</button>
+          <button class="big alt small" id="m-ach">🎖️ Succès <small>${nav.achieved}/${ACHIEVEMENTS.length}</small></button>
+        </div>
+        <button class="big alt small" id="m-help">Comment jouer</button>
       </div>
       ${best.night > 0 ? `<p class="best">Record : <b>${best.night} nuit${best.night > 1 ? 's' : ''}</b> · ${best.kills} monstres vaincus</p>` : ''}
       <p class="best">Partie sauvegardée automatiquement dans ton navigateur.</p>
       </div>`);
     document.getElementById('m-cont')?.addEventListener('click', onContinue);
     $('m-help').addEventListener('click', () => this.showHelp(() => this.hideHelp()));
+    $('m-scores').addEventListener('click', nav.onScores);
+    $('m-ach').addEventListener('click', nav.onAchievements);
     let armed = false;
     const nb = $('m-new');
     nb.addEventListener('click', () => {
@@ -366,6 +379,7 @@ export class UI {
         <div><b>${g.villagers.filter((v) => v.job !== 'follow').length}</b><span>survivants</span></div>
         <div><b>${mins} min</b><span>de jeu</span></div>
       </div>
+      <p class="sub">Score actuel : <b>${scoreOf(g).toLocaleString('fr-FR')}</b></p>
       <div class="vol">
         <label>🎵 Musique<input type="range" id="v-music" min="0" max="100" value="${Math.round(audio.music * 100)}"></label>
         <label>🔊 Effets<input type="range" id="v-sfx" min="0" max="100" value="${Math.round(audio.effects * 100)}"></label>
@@ -383,12 +397,25 @@ export class UI {
     $('p-menu').addEventListener('click', onMenu);
   }
 
-  showGameOver(g: Game, best: Best, record: boolean, onRetry: () => void, onMenu: () => void) {
+  showGameOver(
+    g: Game,
+    best: Best,
+    record: boolean,
+    result: { entry: ScoreEntry; rank: number },
+    onRename: (name: string) => void,
+    onRetry: () => void,
+    onMenu: () => void,
+    onScores: () => void,
+  ) {
     const mins = Math.floor(g.stats.time / 60);
+    const { entry, rank } = result;
     this.showScreen(`<div class="card">
       <h2>Le phare est tombé…</h2>
       ${record ? '<div class="record">Nouveau record !</div>' : ''}
       <p class="sub">Tu as tenu <b>${g.stats.nights}</b> nuit${g.stats.nights > 1 ? 's' : ''} (record : ${best.night}).</p>
+      <div class="score"><span>Score</span><b>${entry.score.toLocaleString('fr-FR')}</b>
+        ${rank ? `<em>${rank === 1 ? '🥇 1re place' : `${rank}e place`} au classement</em>` : `<em>Hors du top ${TOP}</em>`}</div>
+      ${rank ? `<label class="name">Ton nom au classement <input id="o-name" maxlength="16" value="${entry.name}"></label>` : ''}
       <div class="stats">
         <div><b>${g.stats.kills}</b><span>monstres vaincus</span></div>
         <div><b>${g.stats.rescued}</b><span>survivants sauvés</span></div>
@@ -397,10 +424,66 @@ export class UI {
       </div>
       <div class="row">
         <button class="big" id="o-retry">Rejouer</button>
-        <button class="big alt" id="o-menu">Menu</button>
+        <div class="duo">
+          <button class="big alt small" id="o-scores">🏆 Classement</button>
+          <button class="big alt small" id="o-menu">Menu</button>
+        </div>
       </div></div>`);
+    const name = document.getElementById('o-name') as HTMLInputElement | null;
+    if (name) {
+      name.addEventListener('input', () => onRename(name.value));
+      // les touches tapées dans le champ ne doivent pas piloter le jeu
+      name.addEventListener('keydown', (e) => e.stopPropagation());
+    }
     $('o-retry').addEventListener('click', onRetry);
     $('o-menu').addEventListener('click', onMenu);
+    $('o-scores').addEventListener('click', onScores);
+  }
+
+  showScores(list: ScoreEntry[], highlight: number, onBack: () => void) {
+    const medal = ['🥇', '🥈', '🥉'];
+    const rows = list
+      .map(
+        (e, i) => `<tr class="${e.id === highlight ? 'me' : ''}"><td>${medal[i] ?? i + 1}</td><td class="nm">${e.name}</td>
+          <td><b>${e.score.toLocaleString('fr-FR')}</b></td><td>${e.nights}</td><td>${e.kills}</td><td>${e.rescued}</td><td class="dt">${new Date(e.date).toLocaleDateString('fr-FR')}</td></tr>`,
+      )
+      .join('');
+    this.showScreen(`<div class="card wide board">
+      <h1>Classement</h1>
+      <p class="sub">Tes ${TOP} meilleures parties sur ce navigateur.</p>
+      ${list.length
+        ? `<table><thead><tr><th></th><th>Nom</th><th>Score</th><th>🌙 Nuits</th><th>⚔️ Monstres</th><th>🧑 Sauvés</th><th>Date</th></tr></thead><tbody>${rows}</tbody></table>`
+        : '<p class="empty">Aucune partie terminée pour l\'instant. À toi de jouer !</p>'}
+      <p class="rule">Score = 1000 par nuit survécue + 10 par monstre + 150 par survivant sauvé + 500 par boss + 5 par construction.</p>
+      <div class="row"><button class="big" id="s-back">Retour</button></div></div>`);
+    $('s-back').addEventListener('click', onBack);
+  }
+
+  showAchievements(unlocked: Record<string, number>, onBack: () => void) {
+    const n = ACHIEVEMENTS.filter((a) => unlocked[a.id]).length;
+    const items = ACHIEVEMENTS.map((a) => {
+      const ok = !!unlocked[a.id];
+      const hidden = a.secret && !ok;
+      return `<div class="ach ${ok ? 'ok' : ''}"><span class="ic">${hidden ? '❔' : a.icon}</span><div><b>${hidden ? 'Succès secret' : a.name}</b>
+        <small>${hidden ? 'Continue à jouer pour le découvrir…' : a.desc}</small>${ok ? `<em>Obtenu le ${new Date(unlocked[a.id]).toLocaleDateString('fr-FR')}</em>` : ''}</div></div>`;
+    }).join('');
+    this.showScreen(`<div class="card wide board">
+      <h1>Succès</h1>
+      <div class="progress"><i style="width:${(n / ACHIEVEMENTS.length) * 100}%"></i><span>${n} / ${ACHIEVEMENTS.length}</span></div>
+      <div class="achs">${items}</div>
+      <div class="row"><button class="big" id="a-back">Retour</button></div></div>`);
+    $('a-back').addEventListener('click', onBack);
+  }
+
+  /** annonce d'un succès débloqué pendant la partie */
+  achievement(a: Achievement) {
+    const box = $('achbox');
+    const el = document.createElement('div');
+    el.className = 'achpop';
+    el.innerHTML = `<span class="ic">${a.icon}</span><div><small>Succès débloqué !</small><b>${a.name}</b><p>${a.desc}</p></div>`;
+    box.appendChild(el);
+    setTimeout(() => el.classList.add('out'), 4200);
+    setTimeout(() => el.remove(), 4800);
   }
 
   private ago(ts: number): string {

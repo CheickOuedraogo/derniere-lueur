@@ -3,6 +3,7 @@ import '@fontsource/fredoka/500.css';
 import '@fontsource/fredoka/600.css';
 import '@fontsource/fredoka/700.css';
 import './style.css';
+import { AchievementTracker, loadScores, renameScore, submitScore } from './achievements';
 import { Mood, Sfx } from './audio';
 import { BUILDINGS, BUILD_BY_ID, BuildId, C, discoveryFor, ENEMIES, EnemyId, PLAYER, TIMES } from './config';
 import { Game, Hooks } from './game';
@@ -86,6 +87,10 @@ const ui = new UI(
 );
 ui.setMuteIcon(sfx.muted);
 let minimap: Minimap | null = null;
+const achievements = new AchievementTracker((a) => {
+  ui.achievement(a);
+  sfx.play('achieve');
+});
 
 if (isTouchOnly) ui.showMobileBlock();
 else {
@@ -114,6 +119,11 @@ function openMenu() {
     () => {
       clearSave();
       start(null);
+    },
+    {
+      achieved: achievements.count,
+      onScores: () => ui.showScores(loadScores(), -1, openMenu),
+      onAchievements: () => ui.showAchievements(achievements.unlocked, openMenu),
     },
   );
 }
@@ -245,12 +255,26 @@ function handleOver() {
   const nb = { night: Math.max(best.night, game.stats.nights), kills: Math.max(best.kills, game.stats.kills) };
   saveBest(nb);
   const g = game;
+  achievements.update(g, 1); // derniers succès de la partie (score…)
+  const result = submitScore(g);
   setTimeout(() => {
     if (state !== 'over' || game !== g) return;
-    ui.showGameOver(g, nb, record && g.stats.nights > 0, () => start(null), () => {
-      ui.showHud(false);
-      openMenu();
-    });
+    ui.showGameOver(
+      g,
+      nb,
+      record && g.stats.nights > 0,
+      result,
+      (name) => renameScore(result.entry.id, name),
+      () => start(null),
+      () => {
+        ui.showHud(false);
+        openMenu();
+      },
+      () => {
+        ui.showHud(false);
+        ui.showScores(loadScores(), result.entry.id, openMenu);
+      },
+    );
   }, 1600);
 }
 
@@ -470,6 +494,7 @@ function frame(now: number) {
       game.input = { mx: w.x, my: w.y, mvx: mx / l, mvy: my / l, attack: mouse.left && !buildSel };
       if (buildSel && mouse.left) tryPlace();
       game.update(dt);
+      achievements.update(game, dt);
       saveTimer += dt;
       if (saveTimer > 5) {
         saveTimer = 0;

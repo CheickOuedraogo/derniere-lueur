@@ -560,6 +560,10 @@ export class Sfx {
       case 'relight': this.noise(0.3, 0.12, 2500, 0, 'bandpass', 2); this.tone(300, 600, 0.2, 'sine', 0.08); break;
       case 'portal': this.tone(180, 90, 0.5, 'sawtooth', 0.04, 0, 0.6); this.noise(0.4, 0.04, 900, 0, 'bandpass', 2); break;
       case 'mimic': this.noise(0.3, 0.2, 700); this.tone(90, 160, 0.35, 'sawtooth', 0.16); break;
+      case 'achieve':
+        [523, 659, 784, 1047].forEach((f, i) => this.tone(f, f, 0.3, 'triangle', 0.13, i * 0.08, 0.6));
+        this.tone(1568, 1568, 0.6, 'sine', 0.06, 0.32, 0.8);
+        break;
       case 'horn':
         this.tone(110, 98, 1.3, 'sawtooth', 0.18, 0, 0.6);
         this.tone(165, 147, 1.3, 'sawtooth', 0.1, 0, 0.6);

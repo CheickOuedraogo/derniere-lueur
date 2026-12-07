@@ -71,9 +71,14 @@ Il se joue au clavier et à la souris. Sur téléphone ou tablette, un message i
 
   Elles se débloquent au fil des jours. Les murs bloquent les monstres mais pas toi : tu peux traverser tes propres constructions (en ralentissant), donc impossible de t'enfermer. Pour améliorer un bâtiment jusqu'au niveau 3, on reclique dessus avec le même outil : murs plus solides, torches qui brûlent et que les papillons ne peuvent plus éteindre, tourelles qui tirent sur deux cibles. Chaque coup reçu par le phare fait fuir de l'huile, et une nuit sans aucun coup rapporte des cristaux.
 
+## Succès et classement
+
+- **22 succès** (dont un secret) : survivre à 5, 10 ou 20 nuits, vaincre des boss, réussir des nuits parfaites, sauver des survivants, explorer l'île… Ils s'affichent en jeu dès qu'on les débloque et se consultent depuis le menu.
+- **Classement** des 10 meilleures parties, avec le nom du joueur. Score = 1000 par nuit survécue + 10 par monstre + 150 par survivant sauvé + 500 par boss + 5 par construction.
+
 ## Sauvegarde
 
-La partie est enregistrée automatiquement dans le `localStorage` du navigateur : toutes les 5 secondes, à la pause et quand l'onglet est fermé. Le meilleur score est conservé à part.
+La partie est enregistrée automatiquement dans le `localStorage` du navigateur : toutes les 5 secondes, à la pause et quand l'onglet est fermé. Le record, le classement, les succès et les réglages du son y sont conservés à part.
 
 ## Structure
 
@@ -86,6 +91,7 @@ src/
   render.ts   rendu isométrique, brouillard et éclairage de nuit
   ui.ts       interface HTML (HUD, cartes, survivants, menus)
   minimap.ts  mini-carte isométrique
+  achievements.ts  succès, score et classement
   audio.ts    bruitages, ambiance et musique générative (WebAudio)
   save.ts     sauvegarde locale
   main.ts     boucle de jeu, états et entrées
