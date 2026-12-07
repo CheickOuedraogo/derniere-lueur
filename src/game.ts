@@ -960,7 +960,11 @@ export class Game {
       dy = inp.mvy * sp * dt;
     }
     p.moving = dx !== 0 || dy !== 0;
-    if (p.moving) p.step += dt * 10;
+    if (p.moving) {
+      const before = Math.floor(p.step / Math.PI);
+      p.step += dt * 10;
+      if (Math.floor(p.step / Math.PI) !== before && p.dashT <= 0) this.hooks.sfx('step');
+    }
     const r = PLAYER.radius;
     // traverser ses propres murs ralentit
     const under = this.buildings.get(ti(Math.floor(p.x), Math.floor(p.y)));
@@ -1064,7 +1068,7 @@ export class Game {
     const e = this.spawnEnemy('mimic', n.x + 0.5, n.y + 0.5);
     e.cd = 0.6;
     this.shake = Math.max(this.shake, 0.4);
-    this.hooks.sfx('boss');
+    this.hooks.sfx('mimic');
     this.floatText(n.x + 0.5, n.y + 0.5, 80, 'C\'EST UN PIÈGE !', '#ff6b6b', true);
   }
 
@@ -1237,14 +1241,14 @@ export class Game {
     b.out = false;
     this.flowDirty = true;
     this.burst(b.x + 0.5, b.y + 0.5, 8, '#ffb347', 4, 2, 0.5);
-    this.hooks.sfx('build');
+    this.hooks.sfx('relight');
   }
 
   private usePoi(poi: Poi) {
     poi.used = true;
     const x = poi.x + 0.5;
     const y = poi.y + 0.5;
-    this.hooks.sfx('upgrade');
+    this.hooks.sfx(poi.kind === 'chest' ? 'chest' : poi.kind === 'cache' ? 'oil' : poi.kind === 'shrine' ? 'shrine' : 'rescue');
     if (poi.kind === 'chest') {
       const w = rnd(6, 12);
       const s = rnd(4, 9);
@@ -1613,7 +1617,7 @@ export class Game {
           v.job = 'idle';
           this.discover('survivor');
           this.hooks.toast(`🏠 ${v.name} est à l'abri ! Donne-lui un métier (touche Tab).`, 'good');
-          this.hooks.sfx('upgrade');
+          this.hooks.sfx('rescue');
         }
         continue;
       }
@@ -1684,7 +1688,7 @@ export class Game {
       this.js(v.carryKind, n);
       this.floatText(DOOR.x, DOOR.y, 50, `${v.name} : +${n} ${RES_INFO[v.carryKind].name}`, RES_INFO[v.carryKind].color, false);
     }
-    this.hooks.sfx('gather');
+    this.hooks.sfx('deposit');
   }
 
   private gatherJob(v: Villager, dt: number, kind: 'tree' | 'rock' | 'oil') {
@@ -1824,6 +1828,7 @@ export class Game {
     const g = this.world.gates[s.gate];
     const e = this.spawnEnemy(s.type, g.x + (Math.random() - 0.5) * 1.6, g.y + (Math.random() - 0.5) * 1.6);
     this.burst(e.x, e.y, 8, '#c58bff', 5, 2, 0.5);
+    if (!ENEMIES[s.type].boss && Math.hypot(g.x - this.player.x, g.y - this.player.y) < 16) this.hooks.sfx('portal');
     if (ENEMIES[s.type].boss) {
       this.shake = 0.8;
       this.hooks.sfx('boss');

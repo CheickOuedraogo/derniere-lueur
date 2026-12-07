@@ -4,7 +4,14 @@
 
 Jeu de survie en 2.5D (isométrique) dans le navigateur. Le jour, tu explores une île noyée dans le brouillard pour ramener du bois, de la pierre, des cristaux et surtout **de l'huile**. La nuit, tu montes dans le phare et tu diriges son faisceau pour brûler les monstres qui l'attaquent. Si le phare tombe, la partie est perdue. Chaque nuit est plus dure que la précédente et la partie ne s'arrête qu'à ta défaite.
 
-Le jeu est fait avec TypeScript et Canvas 2D, sans moteur de jeu. Les graphismes sont dessinés par le code et les sons sont synthétisés avec WebAudio : il n'y a aucune image ni aucun fichier audio.
+Le jeu est fait avec TypeScript et Canvas 2D, sans moteur de jeu. Les graphismes sont dessinés par le code et tout le son est synthétisé avec WebAudio : il n'y a aucune image ni aucun fichier audio.
+
+## Son et musique
+
+- **Musique générative** : elle est composée en direct par un séquenceur et change d'ambiance avec la partie (menu, jour, crépuscule, nuit, boss). La nuit, elle s'intensifie avec le nombre de monstres et l'état du phare : battement de cœur plus pressé, percussions, arpèges.
+- **Ambiance** : vagues, vent et grillons la nuit, bourdonnement du faisceau qui monte quand on le concentre.
+- **Bruitages** pour chaque action : pas, coups, récolte, coffre, sanctuaire, survivant sauvé, portail qui s'ouvre…
+- Volumes de la musique et des effets réglables dans le menu pause (Échap), coupure totale avec M.
 
 ## Lancer
 
@@ -79,7 +86,7 @@ src/
   render.ts   rendu isométrique, brouillard et éclairage de nuit
   ui.ts       interface HTML (HUD, cartes, survivants, menus)
   minimap.ts  mini-carte isométrique
-  audio.ts    effets sonores synthétisés
+  audio.ts    bruitages, ambiance et musique générative (WebAudio)
   save.ts     sauvegarde locale
   main.ts     boucle de jeu, états et entrées
 ```

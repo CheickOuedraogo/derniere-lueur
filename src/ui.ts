@@ -355,7 +355,7 @@ export class UI {
     });
   }
 
-  showPause(g: Game, onResume: () => void, onMenu: () => void) {
+  showPause(g: Game, onResume: () => void, onMenu: () => void, audio: { music: number; effects: number; onChange: (music: number, effects: number) => void }) {
     const mins = Math.floor(g.stats.time / 60);
     this.showScreen(`<div class="card">
       <h1 style="font-size:42px">Pause</h1>
@@ -366,10 +366,19 @@ export class UI {
         <div><b>${g.villagers.filter((v) => v.job !== 'follow').length}</b><span>survivants</span></div>
         <div><b>${mins} min</b><span>de jeu</span></div>
       </div>
+      <div class="vol">
+        <label>🎵 Musique<input type="range" id="v-music" min="0" max="100" value="${Math.round(audio.music * 100)}"></label>
+        <label>🔊 Effets<input type="range" id="v-sfx" min="0" max="100" value="${Math.round(audio.effects * 100)}"></label>
+      </div>
       <div class="row">
         <button class="big" id="p-res">Reprendre</button>
         <button class="big alt" id="p-menu">Menu principal</button>
       </div></div>`);
+    const vm = $<HTMLInputElement>('v-music');
+    const vs = $<HTMLInputElement>('v-sfx');
+    const change = () => audio.onChange(Number(vm.value) / 100, Number(vs.value) / 100);
+    vm.addEventListener('input', change);
+    vs.addEventListener('input', change);
     $('p-res').addEventListener('click', onResume);
     $('p-menu').addEventListener('click', onMenu);
   }

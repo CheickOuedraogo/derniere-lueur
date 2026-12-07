@@ -3,7 +3,7 @@ import '@fontsource/fredoka/500.css';
 import '@fontsource/fredoka/600.css';
 import '@fontsource/fredoka/700.css';
 import './style.css';
-import { Sfx } from './audio';
+import { Mood, Sfx } from './audio';
 import { BUILDINGS, BUILD_BY_ID, BuildId, C, discoveryFor, ENEMIES, EnemyId, PLAYER, TIMES } from './config';
 import { Game, Hooks } from './game';
 import { Minimap } from './minimap';
@@ -143,10 +143,15 @@ function pause() {
   state = 'paused';
   mouse.left = false;
   writeSave(game.serialize());
-  ui.showPause(game, resume, () => {
-    ui.showHud(false);
-    openMenu();
-  });
+  ui.showPause(
+    game,
+    resume,
+    () => {
+      ui.showHud(false);
+      openMenu();
+    },
+    { music: sfx.music, effects: sfx.effects, onChange: (m, e) => sfx.setVolumes(m, e) },
+  );
 }
 
 function resume() {
@@ -353,10 +358,13 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 // un bouton cliqué ne garde pas le focus : sinon Espace / Entrée le re-déclencheraient en jeu
-window.addEventListener('click', () => {
+window.addEventListener('click', (e) => {
+  if ((e.target as HTMLElement).closest?.('button, .slot, .cardpick')) sfx.play('click');
   const a = document.activeElement;
   if (a instanceof HTMLButtonElement) a.blur();
 });
+// le navigateur n'autorise le son qu'après un premier geste : la musique du menu démarre au premier clic
+window.addEventListener('pointerdown', () => sfx.init());
 window.addEventListener('blur', () => {
   keys.clear();
   mouse.left = false;
@@ -428,6 +436,18 @@ function tipFor(g: Game, ghost: Ghost | null, why: string): string {
   return '';
 }
 
+/** ce que la musique et l'ambiance doivent refléter */
+function audioState(g: Game) {
+  let mood: Mood = 'day';
+  if (state === 'over' || g.over) mood = 'none';
+  else if (g.enemies.some((e) => ENEMIES[e.type].boss)) mood = 'boss';
+  else if (g.phase === 'night') mood = 'night';
+  else if (g.phase === 'dusk') mood = 'dusk';
+  const intensity = Math.min(1, g.enemies.length / 16 + (1 - g.lhHp / g.lhMax) * 0.6);
+  const beam = state === 'playing' && g.beamManned && g.beamActive ? (g.input.attack ? 2 : 1) : 0;
+  return { mood, intensity, dark: g.dark, beam };
+}
+
 function frame(now: number) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
@@ -475,12 +495,14 @@ function frame(now: number) {
     renderer.draw(game, ghost, !!buildSel);
     ui.update(game, buildSel);
     minimap?.draw(game, dt);
+    sfx.update(audioState(game));
     ui.setTip(state === 'playing' ? tipFor(game, ghost, why) : '');
   } else if (bg) {
     bg.time += dt;
     renderer.camX += (420 - renderer.camX) * Math.min(1, dt * 2);
     renderer.camY += (C * 2 * 16 - 20 - renderer.camY) * Math.min(1, dt * 2);
     renderer.draw(bg, null, false);
+    sfx.update({ mood: 'menu', intensity: 0, dark: 0, beam: 0 });
   }
   requestAnimationFrame(frame);
 }
@@ -490,4 +512,5 @@ function frame(now: number) {
   get game() {
     return game;
   },
+  sfx,
 };

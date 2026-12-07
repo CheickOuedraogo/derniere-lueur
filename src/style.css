@@ -1175,3 +1175,25 @@ button:active {
     flex: none;
   }
 }
+
+/* ---------- volumes (pause) ---------- */
+.vol {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.22);
+}
+.vol label {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  align-items: center;
+  font-weight: 500;
+  text-align: left;
+}
+.vol input[type='range'] {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
