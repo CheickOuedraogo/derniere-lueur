@@ -677,6 +677,8 @@ export class Game {
       this.nightT = 0;
       this.warnedDry = false;
       this.hooks.sfx('horn');
+      // si le crépuscule a été sauté (horloge avancée d'un coup), la nuit n'a pas encore été préparée
+      if (!this.gates.length) this.planNight();
       const names = this.gates.map((g) => this.world.gates[g].name);
       const where = names.length > 1 ? names.slice(0, -1).join(', ') + ' et ' + names[names.length - 1] : names[0];
       const ev = { none: '', fog: ' · 🌫️ Brume', swarm: ' · 🐛 Essaim', blood: ' · 🩸 Lune de sang' }[this.event];

@@ -5,6 +5,7 @@ import { hash2, Poi, ResNode } from './world';
 const OUT = '#2b2142';
 const GOX = MAP * (TW / 2);
 const GOY = 110;
+const LIGHT_SCALE = 0.5;
 const FONT = '"Fredoka", "Trebuchet MS", system-ui, sans-serif';
 
 const JOB_ICON: Record<string, string> = { wood: '🪓', stone: '⛏️', oil: '🛢️', keeper: '🔦', archer: '🏹', repair: '🔧', follow: '❗' };
@@ -63,8 +64,9 @@ export class Renderer {
     this.zoom = clamp(H / 760, 0.85, 1.5);
     this.vw = W / this.zoom;
     this.vh = H / this.zoom;
-    this.light.width = Math.ceil(this.vw * 0.5);
-    this.light.height = Math.ceil(this.vh * 0.5);
+    // Le voile de nuit n'est fait que de dégradés doux : la demi-résolution suffit.
+    this.light.width = Math.ceil(this.vw * LIGHT_SCALE);
+    this.light.height = Math.ceil(this.vh * LIGHT_SCALE);
   }
 
   private camTarget(g: Game) {
@@ -1288,6 +1290,17 @@ export class Renderer {
   /* éclairage                                                           */
   /* ------------------------------------------------------------------ */
 
+  /** Copie seulement la partie visible d'une grande toile pré-rendue (sol, brouillard) :
+   *  ces toiles font toute l'île, soit plusieurs millions de pixels. */
+  private blit(cv: HTMLCanvasElement, ox: number, oy: number) {
+    const m = 40; // marge pour le tremblement de l'écran
+    const sx = Math.max(0, Math.floor(-ox - m));
+    const sy = Math.max(0, Math.floor(-oy - m));
+    const sw = Math.min(cv.width, Math.ceil(-ox + this.vw + m)) - sx;
+    const sh = Math.min(cv.height, Math.ceil(-oy + this.vh + m)) - sy;
+    if (sw > 0 && sh > 0) this.ctx.drawImage(cv, sx, sy, sw, sh, ox + sx, oy + sy, sw, sh);
+  }
+
   private beamPoints(g: Game, len: number, z: number): Pt[] {
     const half = g.beamHalf;
     const pts: Pt[] = [];
@@ -1320,7 +1333,7 @@ export class Renderer {
       b = lerp(b, 104, mix) | 0;
       alpha = Math.min(0.92, alpha + 0.1 * k);
     }
-    l.setTransform(0.5, 0, 0, 0.5, 0, 0);
+    l.setTransform(LIGHT_SCALE, 0, 0, LIGHT_SCALE, 0, 0);
     l.fillStyle = `rgba(${r},${gg},${b},${alpha})`;
     l.fillRect(0, 0, this.vw, this.vh);
     l.globalCompositeOperation = 'destination-out';
@@ -1438,7 +1451,9 @@ export class Renderer {
       const cy = this.vh / 2;
       const dx = q.x - cx;
       const dy = q.y - cy;
-      const s = Math.min((cx - m) / Math.abs(dx || 1), (cy - m) / Math.abs(dy || 1));
+      // en haut le cadran, en bas la barre de construction : la flèche reste entre les deux
+      const my = dy > 0 ? 110 : 95;
+      const s = Math.min((cx - m) / Math.abs(dx || 1), (cy - my) / Math.abs(dy || 1));
       c.save();
       c.translate(cx + dx * s, cy + dy * s);
       c.rotate(Math.atan2(dy, dx));
@@ -1506,7 +1521,7 @@ export class Renderer {
     }
     const ox = -GOX - this.camX + this.vw / 2;
     const oy = -GOY - this.camY + this.vh / 2;
-    c.drawImage(this.ground!, ox, oy);
+    this.blit(this.ground!, ox, oy);
 
     for (let i = 0; i < 4; i++) this.drawGate(g, i, t);
 
@@ -1574,7 +1589,7 @@ export class Renderer {
     this.drawSlashes(g);
     this.drawProjs(g);
     this.drawParts(g);
-    c.drawImage(this.fog!, ox, oy);
+    this.blit(this.fog!, ox, oy);
     this.drawLighting(g, t);
     this.drawGateArrows(g);
     this.drawPrompt(g);

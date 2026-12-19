@@ -1,6 +1,6 @@
 # Dernière Lueur
 
-**▶ Jouer :** https://cheickouedraogo.github.io/derniere-lueur/ · miroir : https://derniere-lueur.vercel.app/
+**▶ Jouer :** https://cheick.dev/game/derniere-lueur/ · présentation : https://cheick.dev/game/derniere-lueur/about · miroirs : https://cheickouedraogo.github.io/derniere-lueur/ et https://derniere-lueur.vercel.app/
 
 Jeu de survie en 2.5D (isométrique) dans le navigateur. Le jour, tu explores une île noyée dans le brouillard pour ramener du bois, de la pierre, des cristaux et surtout **de l'huile**. La nuit, tu montes dans le phare et tu diriges son faisceau pour brûler les monstres qui l'attaquent. Si le phare tombe, la partie est perdue. Chaque nuit est plus dure que la précédente et la partie ne s'arrête qu'à ta défaite.
 
