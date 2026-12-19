@@ -34,14 +34,13 @@ export class UI {
     for (const k of RES_KEYS) {
       const el = document.createElement('div');
       el.className = 'chip';
-      const label = k === 'oil' ? 'huile sur toi' : k === 'crystal' ? 'cristaux' : RES_INFO[k].name;
       const help: Record<ResKey, string> = {
         wood: 'Bois : murs, torches, réparations.',
         stone: 'Pierre : pointes, tourelles, remparts.',
         crystal: 'Cristaux : relancer les bénédictions, améliorations.',
         oil: 'Huile que tu transportes : passe près du phare pour la verser dans le réservoir.',
       };
-      el.innerHTML = `<img src="${icons[k]}" alt=""><span class="v">0</span><small>${label}</small><span class="tip">${help[k]}</span>`;
+      el.innerHTML = `<img src="${icons[k]}" alt=""><span class="v">0</span><span class="tip">${help[k]}</span>`;
       res.appendChild(el);
       this.resEls[k] = { root: el, val: el.querySelector('.v')!, last: -1 };
     }
@@ -49,9 +48,8 @@ export class UI {
     for (const b of BUILDINGS) {
       const el = document.createElement('div');
       el.className = 'slot';
-      el.innerHTML = `<kbd>${b.key}</kbd><img src="${icons[b.id]}" alt=""><div class="cost"></div>
-        <div class="lock">Jour ${b.unlock}</div>
-        <div class="tt"><b>${b.name}</b>${b.desc}<em>${b.up}</em></div>`;
+      el.innerHTML = `<kbd>${b.key}</kbd><img src="${icons[b.id]}" alt=""><b class="n"></b>
+        <div class="tt"><b>${b.name}</b>${b.desc}<div class="cost"></div><em>${b.up}</em></div>`;
       el.addEventListener('click', () => cb.selectBuild(b.id));
       build.appendChild(el);
       this.slots.set(b.id, el);
@@ -111,6 +109,9 @@ export class UI {
       if (v !== r.last) {
         r.val.textContent = String(v);
         r.root.classList.toggle('zero', v === 0);
+        // une ressource jamais obtenue n'encombre pas l'écran
+        if (v > 0) r.root.classList.remove('hide');
+        else if (k !== 'wood' && r.last <= 0) r.root.classList.add('hide');
         if (v > r.last && r.last >= 0) {
           r.root.classList.add('pulse');
           setTimeout(() => r.root.classList.remove('pulse'), 130);
@@ -163,7 +164,13 @@ export class UI {
       const cost = g.buildCost(b.id);
       el.classList.toggle('locked', locked);
       el.classList.toggle('sel', sel === b.id);
-      el.classList.toggle('poor', !locked && !g.canAfford(cost));
+      // combien je peux encore en poser avec ce que j'ai sur moi
+      const keys = Object.keys(cost) as ResKey[];
+      const n = keys.length ? Math.min(...keys.map((k) => Math.floor(g.res[k] / (cost[k] || 1)))) : 0;
+      el.classList.toggle('poor', !locked && n <= 0);
+      const nEl = el.querySelector('.n') as HTMLElement;
+      const nt = n > 99 ? '99+' : `×${n}`;
+      if (nEl.textContent !== nt) nEl.textContent = nt;
       const c = el.querySelector('.cost') as HTMLElement;
       const html = this.costHtml(cost, g);
       if (c.dataset.h !== html) {
@@ -177,6 +184,9 @@ export class UI {
     const settled = g.villagers.filter((v) => v.job !== 'follow').length;
     $('v-count').textContent = String(settled);
     $('b-village').classList.toggle('idle', idle > 0);
+    $('b-village').classList.toggle('none', settled === 0);
+    this.hud.classList.toggle('inside', p.inside);
+    this.hud.classList.toggle('dark', pt.phase === 'night');
     const vp = $('village');
     if (!vp.classList.contains('hidden')) {
       const counts: Record<string, number> = {};
@@ -264,7 +274,7 @@ export class UI {
   helpHtml(): string {
     return `<div class="controls">
       <kbd>ZQSD</kbd><span>Se déplacer (ou WASD / flèches)</span>
-      <kbd>Clic</kbd><span>Frapper · reste immobile près d'une ressource pour la récolter</span>
+      <kbd>Clic</kbd><span>Frapper de près, tirer à l'arc de loin · reste immobile près d'une ressource pour la récolter</span>
       <kbd>Espace</kbd><span>Esquive</span>
       <kbd>E</kbd><span>Interagir : coffres, survivants, monter dans le phare</span>
       <kbd>1-5</kbd><span>Construire (clic droit : démolir)</span>

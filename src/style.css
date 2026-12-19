@@ -104,20 +104,20 @@ button:active {
   display: flex;
   align-items: center;
   gap: 4px;
-  height: 38px;
-  padding: 0 14px 0 2px;
+  height: 30px;
+  padding: 0 12px 0 2px;
   border-radius: 999px;
   background: var(--panel);
   border: 2px solid var(--edge);
   font-weight: 600;
-  font-size: 19px;
-  min-width: 96px;
+  font-size: 16px;
+  min-width: 64px;
   width: fit-content;
   transition: transform 0.12s;
 }
 .chip img {
-  width: 40px;
-  height: 40px;
+  width: 32px;
+  height: 32px;
   margin: -6px 0 0 -4px;
 }
 .chip {
@@ -180,12 +180,11 @@ button:active {
   top: 12px;
   left: 50%;
   transform: translateX(-50%);
-  width: 370px;
-  padding: 8px 12px 10px;
-  border-radius: 20px;
-  background: var(--panel);
+  width: 230px;
+  padding: 5px 10px 6px;
+  border-radius: 16px;
+  background: rgba(36, 27, 58, 0.6);
   border: 2px solid var(--edge);
-  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.25);
 }
 #dial-top {
   display: flex;
@@ -194,8 +193,8 @@ button:active {
 }
 #orb {
   position: relative;
-  width: 38px;
-  height: 38px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
   background: #ffd23f;
   box-shadow: 0 0 18px rgba(255, 210, 63, 0.8);
@@ -205,11 +204,11 @@ button:active {
 }
 #orb i {
   position: absolute;
-  width: 34px;
-  height: 34px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
-  top: -6px;
-  left: 14px;
+  top: -4px;
+  left: 9px;
   background: transparent;
   transition: background 0.6s;
 }
@@ -230,12 +229,12 @@ button:active {
 }
 #dial-title {
   display: block;
-  font-size: 22px;
+  font-size: 16px;
   font-weight: 700;
   letter-spacing: 1px;
 }
 #dial-sub {
-  font-size: 13px;
+  font-size: 11px;
   opacity: 0.8;
 }
 #b-skip {
@@ -246,7 +245,7 @@ button:active {
   position: relative;
   display: flex;
   height: 7px;
-  margin: 8px 0 8px;
+  margin: 5px 0 2px;
   border-radius: 6px;
   overflow: hidden;
   background: #000;
@@ -329,20 +328,26 @@ button:active {
 /* ---------- construction ---------- */
 #build {
   position: absolute;
-  bottom: 14px;
+  bottom: 10px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
-  gap: 8px;
-  padding: 8px;
-  border-radius: 22px;
-  background: var(--panel);
-  border: 2px solid var(--edge);
+  gap: 6px;
+  padding: 6px;
+  border-radius: 18px;
+  background: rgba(36, 27, 58, 0.6);
+  transition: opacity 0.3s;
 }
+/* la nuit, la barre s'efface pour laisser voir les monstres ; dans le phare elle disparaît */
+#hud.dark #build { opacity: 0.45; }
+#hud.dark #build:hover, #hud.dark #build:has(.sel) { opacity: 1; }
+#hud.inside #build { display: none; }
+#b-village.none { display: none; }
+.chip.hide { display: none; }
 .slot {
   position: relative;
-  width: 70px;
-  height: 84px;
+  width: 54px;
+  height: 58px;
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.06);
   border: 2px solid transparent;
@@ -355,18 +360,25 @@ button:active {
   transform: translateY(-3px);
 }
 .slot img {
-  width: 62px;
-  height: 62px;
-  margin-top: -6px;
+  width: 50px;
+  height: 50px;
+  margin-top: -8px;
   pointer-events: none;
 }
-.slot .cost {
+.slot .n {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 4px;
+  right: 4px;
+  bottom: 2px;
+  font-size: 14px;
+  font-weight: 700;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+.slot.poor .n {
+  color: #ff8a8a;
+}
+.slot .cost {
   display: flex;
-  justify-content: center;
+  margin-top: 6px;
   gap: 5px;
   font-size: 12px;
   font-weight: 600;
@@ -398,7 +410,7 @@ button:active {
   opacity: 0.55;
 }
 .slot.locked {
-  cursor: not-allowed;
+  display: none;
 }
 .slot.locked > img,
 .slot.locked .cost {
@@ -422,7 +434,7 @@ button:active {
 .slot .tt {
   display: none;
   position: absolute;
-  bottom: 96px;
+  bottom: 70px;
   left: 50%;
   transform: translateX(-50%);
   width: 190px;
@@ -453,7 +465,7 @@ button:active {
 
 #tip {
   position: absolute;
-  bottom: 124px;
+  bottom: 92px;
   left: 50%;
   transform: translateX(-50%);
   padding: 7px 16px;
@@ -461,7 +473,7 @@ button:active {
   background: rgba(36, 27, 58, 0.88);
   border: 2px solid var(--edge);
   font-weight: 500;
-  font-size: 15px;
+  font-size: 14px;
   white-space: nowrap;
   transition: opacity 0.2s;
 }
@@ -474,7 +486,7 @@ button:active {
   position: absolute;
   right: 14px;
   bottom: 14px;
-  padding: 10px 14px;
+  padding: 6px 10px;
   font-size: 15px;
   display: flex;
   align-items: center;
@@ -1020,46 +1032,18 @@ button:active {
   color: var(--accent);
 }
 
-/* ---------- mini-carte ---------- */
-#minimap {
+/* ---------- jauges (bas gauche) ---------- */
+#gauges {
   position: absolute;
   left: 14px;
   bottom: 14px;
-  padding: 8px 8px 6px;
-  border-radius: 18px;
-  background: var(--panel);
-  border: 2px solid var(--edge);
-  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.25);
+  width: 190px;
+  padding: 6px 10px 8px;
+  border-radius: 14px;
+  background: rgba(36, 27, 58, 0.6);
 }
-#mm {
-  position: static;
-  display: block;
-  cursor: default;
-  width: 216px;
-  height: 116px;
-}
-#minimap .legend {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  margin-top: 4px;
-  font-size: 10px;
-  opacity: 0.75;
-  white-space: nowrap;
-}
-#minimap .legend i {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-left: 6px;
-  border-radius: 50%;
-  border: 1px solid #2b2142;
-}
-#minimap .legend i:first-child { margin-left: 0; }
-#minimap .legend .me { background: #fff; }
-#minimap .legend .poi { background: #ffd23f; }
-#minimap .legend .foe { background: #ff6b81; }
-#minimap .legend .gate { background: #7b4bd6; }
+#gauges .gauge { grid-template-columns: 62px 1fr; margin-top: 3px; font-size: 11px; }
+#gauges .gauge > div { height: 10px; }
 
 /* ---------- panneau des survivants (grille) ---------- */
 #village {

@@ -27,10 +27,10 @@ export const CYCLE = TIMES.day + TIMES.dusk + TIMES.night + TIMES.dawn;
 export const LIGHT = {
   hp: 300,
   oilMax: 100,
-  oilStart: 100,
+  oilStart: 75,
   minLight: 2.4, // rayon quand le réservoir est vide
   maxLight: 8, // rayon quand il est plein
-  burnNight: 0.5, // huile / s
+  burnNight: 0.62, // huile / s
   burnDusk: 0.25,
   beamLen: 11,
   beamHalf: 0.17, // demi-angle (rad)
@@ -145,8 +145,8 @@ export const CARDS: CardDef[] = [
   { id: 'vampire', name: 'Soif de vie', icon: '🩸', desc: 'Chaque monstre vaincu te soigne de 4 PV.', rarity: 'common', max: 3, tag: 'Combat' },
   { id: 'swift', name: 'Pieds légers', icon: '👟', desc: '+12 % de vitesse et esquive plus fréquente.', rarity: 'common', max: 3, tag: 'Combat' },
   { id: 'bloodPact', name: 'Pacte de sang', icon: '😈', desc: '+60 % de dégâts… mais −30 PV max.', rarity: 'epic', max: 1, tag: 'Combat' },
-  { id: 'trapWalls', name: 'Murs piégés', icon: '🧨', desc: 'Tes murs explosent quand ils sont détruits.', rarity: 'rare', max: 2, tag: 'Défense' },
-  { id: 'thorns', name: 'Ronces', icon: '🌿', desc: 'Les murs blessent les monstres qui les frappent.', rarity: 'common', max: 3, tag: 'Défense' },
+  { id: 'trapWalls', name: 'Murs piégés', icon: '🧨', desc: 'Tes murs explosent quand ils sont détruits. Automatique, rien à poser.', rarity: 'rare', max: 2, tag: 'Défense' },
+  { id: 'thorns', name: 'Ronces', icon: '🌿', desc: 'Tes murs se couvrent d\'épines : ils blessent les monstres qui les frappent. Automatique, rien à poser.', rarity: 'common', max: 3, tag: 'Défense' },
   { id: 'rapidTurret', name: 'Arbalètes rapides', icon: '🏹', desc: 'Les tourelles et archers tirent 60 % plus vite.', rarity: 'rare', max: 3, tag: 'Défense' },
   { id: 'carpenters', name: 'Charpentiers', icon: '🔨', desc: 'Les constructions coûtent 25 % moins cher.', rarity: 'rare', max: 1, tag: 'Défense' },
   { id: 'poisonSpikes', name: 'Pointes venimeuses', icon: '☠️', desc: 'Les pointes font double dégâts.', rarity: 'common', max: 3, tag: 'Défense' },
@@ -239,6 +239,7 @@ export const DISCOVERIES: Record<string, Discovery> = {
       'Vise avec la <b>souris</b> : le faisceau brûle tout ce qu\'il touche.',
       '<b>Maintiens le clic</b> pour le concentrer : plus de dégâts, mais il consomme plus d\'huile.',
       'Seule la touche <kbd>E</kbd> te fait redescendre.',
+      'À pied, <b>clic</b> : coup d\'épée de près, <b>flèche</b> si le monstre est loin.',
     ],
   },
   cards: {

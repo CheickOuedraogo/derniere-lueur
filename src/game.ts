@@ -53,6 +53,7 @@ export interface Enemy {
   stun: number;
   immT: number;
   burning: number;
+  elite?: boolean;
 }
 
 export interface Villager {
@@ -98,7 +99,7 @@ export interface Proj {
   dmg: number;
   life: number;
   target: Enemy | null;
-  src?: 'archer';
+  src?: 'archer' | 'player';
 }
 
 export interface Particle {
@@ -258,6 +259,10 @@ export class Game {
   jobStats: Record<string, number> = {};
   private known = new Set<string>();
   nightLhDmg = 0;
+  /** série de monstres abattus coup sur coup */
+  combo = 0;
+  comboT = 0;
+  bestCombo = 0;
   cardRare = false;
   private oilAcc = 0;
   private nextId = 1;
@@ -534,6 +539,7 @@ export class Game {
     this.updateVillagers(dt);
     this.updateEnemies(dt);
     this.updateProjs(dt);
+    if (this.comboT > 0 && (this.comboT -= dt) <= 0) this.combo = 0;
     for (const n of this.nodes) if (n.shake > 0) n.shake -= dt;
     this.prompt = this.findInteract();
   }
@@ -695,12 +701,12 @@ export class Game {
     const ids = [0, 1, 2, 3].sort(() => Math.random() - 0.5).slice(0, gateCount);
     this.gates = ids;
 
-    let pts = 9 + n * 6 + Math.pow(n, 1.6) + Math.pow(n, 2) * 0.35;
+    let pts = (9 + n * 6 + Math.pow(n, 1.6) + Math.pow(n, 2) * 0.35) * 1.35;
     this.event = 'none';
-    if (n >= 8 && n % 5 !== 0 && Math.random() < 0.4) {
+    if (n >= 4 && n % 5 !== 0 && Math.random() < 0.45) {
       const pool: NightEvent[] = ['fog'];
-      if (n >= 10) pool.push('swarm');
-      if (n >= 12) pool.push('blood');
+      if (n >= 5) pool.push('swarm');
+      if (n >= 7) pool.push('blood');
       this.event = pool[Math.floor(Math.random() * pool.length)];
     }
     if (this.event === 'swarm') pts *= 1.25;
@@ -731,7 +737,7 @@ export class Game {
     list.sort(() => Math.random() - 0.5);
     const dur = TIMES.night * 0.82;
     // à partir de la nuit 3, les monstres arrivent par vagues groupées (chaque vague par un seul portail)
-    const packs = n < 3 ? 0 : Math.min(5, 2 + Math.floor(n / 4));
+    const packs = n < 2 ? 0 : Math.min(6, 2 + Math.floor(n / 3));
     const q: SpawnEntry[] = packs
       ? list.map((type, i) => {
           const k = Math.floor((i / list.length) * packs);
@@ -1099,6 +1105,15 @@ export class Game {
 
   private attack() {
     const p = this.player;
+    // aucun monstre au corps à corps mais un monstre visé plus loin : tir à l'arc
+    const near = this.enemies.some((e) => !e.dead && !e.burrow && Math.hypot(e.x - p.x, e.y - p.y) < PLAYER.reach + ENEMIES[e.type].radius + 0.3);
+    if (!near && this.enemies.some((e) => !e.dead && !e.burrow && Math.hypot(e.x - p.x, e.y - p.y) < 9)) {
+      p.atkCd = 0.42;
+      const a = p.aim;
+      this.projs.push({ kind: 'arrow', x: p.x + Math.cos(a) * 0.4, y: p.y + Math.sin(a) * 0.4, tx: 0, ty: 0, dx: Math.cos(a), dy: Math.sin(a), speed: 17, dmg: this.playerDmg * 0.8, life: 0.6, target: null, src: 'player' });
+      this.hooks.sfx('turret');
+      return;
+    }
     p.atkCd = PLAYER.attackCd;
     p.swing = 1;
     const full = this.m('whirl') > 0;
@@ -1804,8 +1819,8 @@ export class Game {
   spawnEnemy(type: EnemyId, x: number, y: number, scaled = true): Enemy {
     const def = ENEMIES[type];
     const n = this.night;
-    let hpMul = 1 + 0.12 * (n - 1) + 0.006 * (n - 1) ** 2;
-    let dmgMul = 1 + 0.05 * (n - 1) + 0.002 * (n - 1) ** 2;
+    let hpMul = 1 + 0.16 * (n - 1) + 0.008 * (n - 1) ** 2;
+    let dmgMul = 1 + 0.07 * (n - 1) + 0.003 * (n - 1) ** 2;
     const spdMul = Math.min(1.3, 1 + 0.012 * (n - 1)) * (this.event === 'blood' ? 1.15 : 1);
     if (def.boss) {
       hpMul = 1 + (n / 5 - 1) * 0.6;
@@ -1827,6 +1842,13 @@ export class Game {
   private spawnFromGate(s: SpawnEntry) {
     const g = this.world.gates[s.gate];
     const e = this.spawnEnemy(s.type, g.x + (Math.random() - 0.5) * 1.6, g.y + (Math.random() - 0.5) * 1.6);
+    // monstres d'élite : dorés, plus coriaces et plus rapides, mais riches en butin
+    if (this.night >= 3 && !ENEMIES[s.type].boss && Math.random() < Math.min(0.2, 0.04 + 0.012 * this.night)) {
+      e.elite = true;
+      e.hp = e.max = Math.round(e.max * 2.6);
+      e.spdMul *= 1.2;
+      e.dmgMul *= 1.3;
+    }
     this.burst(e.x, e.y, 8, '#c58bff', 5, 2, 0.5);
     if (!ENEMIES[s.type].boss && Math.hypot(g.x - this.player.x, g.y - this.player.y) < 16) this.hooks.sfx('portal');
     if (ENEMIES[s.type].boss) {
@@ -1883,6 +1905,26 @@ export class Game {
     const def = ENEMIES[e.type];
     this.hooks.sfx('kill');
     this.burst(e.x, e.y, def.boss ? 40 : 12, def.color, def.boss ? 10 : 6, 3, 0.7);
+    // combo : chaque monstre abattu dans les 3 s qui suivent le précédent fait monter la série
+    this.combo = this.comboT > 0 ? this.combo + 1 : 1;
+    this.comboT = 3;
+    this.bestCombo = Math.max(this.bestCombo, this.combo);
+    if (this.combo >= 3) {
+      const big = this.combo % 5 === 0;
+      this.floatText(e.x, e.y, 90, `×${this.combo}`, big ? '#ffd23f' : '#ffb3c6', big);
+      if (big) {
+        const oil = 2 + Math.floor(this.combo / 5);
+        this.res.oil += oil;
+        this.res.crystal += 1;
+        this.floatText(this.player.x, this.player.y, 110, `Série ×${this.combo} ! +${oil} huile +1 cristal`, '#ffd23f', true);
+        this.hooks.sfx('achieve');
+      }
+    }
+    if (e.elite) {
+      this.res.crystal += 2;
+      this.res.oil += 6;
+      this.floatText(e.x, e.y, 70, '+2 cristaux +6 huile', '#ffd23f', true);
+    }
     const vamp = this.m('vampire');
     if (vamp && !this.player.dead) this.player.hp = Math.min(this.playerMax, this.player.hp + 4 * vamp);
     if (e.type === 'king') {
@@ -2280,7 +2322,18 @@ export class Game {
   private updateProjs(dt: number) {
     for (const p of this.projs) {
       p.life -= dt;
-      if (p.kind === 'arrow') {
+      if (p.kind === 'arrow' && p.src === 'player') {
+        p.x += p.dx * p.speed * dt;
+        p.y += p.dy * p.speed * dt;
+        if (this.solidStatic(Math.floor(p.x), Math.floor(p.y))) p.life = 0;
+        for (const e of this.enemies) {
+          if (p.life <= 0) break;
+          if (e.dead || e.burrow) continue;
+          if (Math.hypot(e.x - p.x, e.y - p.y) > ENEMIES[e.type].radius + 0.25) continue;
+          this.damageEnemy(e, p.dmg, { kx: p.dx * 2, ky: p.dy * 2, from: { x: p.x - p.dx * 2, y: p.y - p.dy * 2 } });
+          p.life = 0;
+        }
+      } else if (p.kind === 'arrow') {
         if (p.target && !p.target.dead) {
           p.tx = p.target.x;
           p.ty = p.target.y;
@@ -2381,7 +2434,7 @@ export class Game {
       explored: ex,
       buildings: [...this.buildings.values()].map((b) => ({ t: b.type, x: b.x, y: b.y, hp: b.hp, out: b.out, l: b.lvl })),
       villagers: this.villagers.map((v) => ({ n: v.name, x: v.x, y: v.y, hp: v.hp, job: v.job, c: v.carry, ck: v.carryKind })),
-      enemies: this.enemies.filter((e) => !e.dead).map((e) => ({ t: e.type, x: e.x, y: e.y, hp: e.hp, max: e.max, dm: e.dmgMul, sm: e.spdMul, b: e.burrow })),
+      enemies: this.enemies.filter((e) => !e.dead).map((e) => ({ t: e.type, x: e.x, y: e.y, hp: e.hp, max: e.max, dm: e.dmgMul, sm: e.spdMul, b: e.burrow, el: e.elite })),
       queue: this.queue,
       gates: this.gates,
       stats: this.stats,
@@ -2438,6 +2491,7 @@ export class Game {
       en.dmgMul = e.dm;
       en.spdMul = e.sm;
       en.burrow = !!e.b;
+      en.elite = !!e.el;
     }
     this.queue = s.queue ?? [];
     this.gates = s.gates ?? [];

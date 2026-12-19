@@ -606,7 +606,28 @@ export class Renderer {
   /* bâtiments                                                           */
   /* ------------------------------------------------------------------ */
 
-  drawBuilding(type: BuildId, tx: number, ty: number, o: { flash?: number; hp?: number; max?: number; aim?: number; age?: number; t: number; alpha?: number; out?: boolean; lvl?: number }) {
+  /** épines vertes sur le dessus d'un mur (bénédiction Ronces) */
+  private thorns(x0: number, y0: number, x1: number, y1: number, h: number) {
+    const c = this.ctx;
+    c.fillStyle = '#5fbf4a';
+    c.strokeStyle = OUT;
+    c.lineWidth = 1.5;
+    for (let i = 0; i < 4; i++) {
+      const k = (i + 0.5) / 4;
+      for (const [ax, ay] of [[x0 + (x1 - x0) * k, y1], [x1, y0 + (y1 - y0) * k]]) {
+        const b = this.P(ax, ay, h);
+        c.beginPath();
+        c.moveTo(b.x - 3.5, b.y);
+        c.lineTo(b.x, b.y - 9);
+        c.lineTo(b.x + 3.5, b.y);
+        c.closePath();
+        c.fill();
+        c.stroke();
+      }
+    }
+  }
+
+  drawBuilding(type: BuildId, tx: number, ty: number, o: { flash?: number; hp?: number; max?: number; aim?: number; age?: number; t: number; alpha?: number; out?: boolean; lvl?: number; thorns?: boolean }) {
     const c = this.ctx;
     const x0 = tx + 0.07;
     const y0 = ty + 0.07;
@@ -636,12 +657,14 @@ export class Renderer {
         const h = 30 * pop;
         this.box(x0, y0, x1, y1, h, '#efc27f', '#cf9455', '#a8703c', 0, f);
         planks(h, [0.33, 0.66], 'rgba(60,30,10,0.45)', 2);
+        if (o.thorns) this.thorns(x0, y0, x1, y1, h);
         break;
       }
       case 'stonewall': {
         const h = 38 * pop;
         this.box(x0, y0, x1, y1, h, '#cfd6df', '#9aa5b3', '#76828f', 0, f);
         planks(h, [0.25, 0.5, 0.75], 'rgba(30,30,50,0.4)', 1.6);
+        if (o.thorns) this.thorns(x0, y0, x1, y1, h);
         break;
       }
       case 'torch': {
@@ -914,6 +937,13 @@ export class Renderer {
     const bob = Math.sin(e.t * 8 + e.wob);
     const z = fl ? 40 + Math.sin(e.t * 5 + e.wob) * 6 : 0;
     this.shadow(p.x, p.y, R * 1.05, R * 0.5, fl ? 0.2 : 0.28);
+    if (e.elite) {
+      // élite : halo doré pulsant au sol
+      const k = 1 + Math.sin(t * 6 + e.wob) * 0.08;
+      this.ctx.globalAlpha = 0.85;
+      this.ell(p.x, p.y, R * 1.5 * k, R * 0.75 * k, 'rgba(255,210,63,0.25)', '#ffd23f', 3);
+      this.ctx.globalAlpha = 1;
+    }
     let lx = 0;
     let ly = 0;
     if (e.attacking > 0) {
@@ -1525,7 +1555,7 @@ export class Renderer {
     }
     for (const b of g.buildings.values()) {
       if (!vis(b.x + 0.5, b.y + 0.5)) continue;
-      items.push({ d: b.x + b.y + 1, f: () => this.drawBuilding(b.type, b.x, b.y, { flash: b.flash, hp: b.hp, max: b.max, aim: b.aim, age: b.age, t, out: b.out, lvl: b.lvl }) });
+      items.push({ d: b.x + b.y + 1, f: () => this.drawBuilding(b.type, b.x, b.y, { flash: b.flash, hp: b.hp, max: b.max, aim: b.aim, age: b.age, t, out: b.out, lvl: b.lvl, thorns: g.m('thorns') > 0 }) });
     }
     if (ghost) items.push({ d: ghost.tx + ghost.ty + 1.01, f: () => this.drawBuilding(ghost.id, ghost.tx, ghost.ty, { t, alpha: ghost.ok ? 0.65 : 0.4 }) });
     items.push({ d: C * 2 + 0.6, f: () => this.drawLighthouse(g) });

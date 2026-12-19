@@ -29,7 +29,7 @@ Il se joue au clavier et à la souris. Sur téléphone ou tablette, un message i
 | --- | --- |
 | ZQSD / WASD / flèches | Se déplacer (selon la position des touches, AZERTY comme QWERTY) |
 | Rester immobile près d'une ressource | Récolte automatique |
-| Clic gauche | Attaquer · dans le phare : concentrer le faisceau |
+| Clic gauche | Frapper à l'épée de près, tirer à l'arc de loin · dans le phare : concentrer le faisceau |
 | Souris (dans le phare) | Viser avec le faisceau |
 | E | Interagir : monter dans le phare ou en descendre (seule touche pour en sortir), ouvrir un coffre, sauver un survivant… |
 | Espace | Roulade |
@@ -52,7 +52,10 @@ Il se joue au clavier et à la souris. Sur téléphone ou tablette, un message i
   - 🔦 gardien du faisceau
   - 🏹 archer
   - 🔧 réparateur
-- **Interface** : mini-carte qui se cadre sur la zone explorée (phare, lieux à visiter, portails, monstres), ta vie et l'autonomie du réservoir en nuits dans le cadran, nom et rôle de chaque ressource au survol.
+- **Arc** : à pied, un clic frappe à l'épée si un monstre est au contact, sinon tire une flèche vers la souris.
+- **Séries** : chaque monstre abattu moins de 3 s après le précédent fait monter la série. Tous les 5, elle rapporte de l'huile et un cristal.
+- **Élites** : dès la nuit 3, certains monstres arrivent entourés d'un halo doré. Ils sont plus coriaces et plus rapides, et lâchent 2 cristaux et 6 huile.
+- **Interface** : cadran réduit en haut, jauges (huile, phare, vie) en bas à gauche, barre de construction qui affiche combien de bâtiments tu peux encore poser (×N), s'efface la nuit et disparaît dans le phare. Une astuce ne revient plus une fois le geste appris.
 - **Fiches « Nouveau »** : chaque nouveauté (monstre, bâtiment, lieu, mécanique) est expliquée dans une fiche qui met le jeu en pause. On peut les faire réapparaître depuis l'aide.
 - **Monstres** : un nouveau type apparaît régulièrement, et chacun a sa parade :
   - ombres, vulnérables seulement à la lumière
@@ -90,7 +93,6 @@ src/
   game.ts     simulation : cycle jour/nuit, huile, faisceau, IA, combats
   render.ts   rendu isométrique, brouillard et éclairage de nuit
   ui.ts       interface HTML (HUD, cartes, survivants, menus)
-  minimap.ts  mini-carte isométrique
   achievements.ts  succès, score et classement
   audio.ts    bruitages, ambiance et musique générative (WebAudio)
   save.ts     sauvegarde locale

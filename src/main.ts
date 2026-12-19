@@ -7,7 +7,6 @@ import { AchievementTracker, loadScores, renameScore, submitScore } from './achi
 import { Mood, Sfx } from './audio';
 import { BUILDINGS, BUILD_BY_ID, BuildId, C, discoveryFor, ENEMIES, EnemyId, PLAYER, TIMES } from './config';
 import { Game, Hooks } from './game';
-import { Minimap } from './minimap';
 import { Ghost, Renderer } from './render';
 import { clearSave, loadBest, loadSave, saveBest, writeSave } from './save';
 import { UI } from './ui';
@@ -40,6 +39,20 @@ try {
 } catch {
   /* ignore */
 }
+// gestes déjà maîtrisés : leur astuce ne s'affiche plus jamais
+const LEARN_KEY = 'derniere-lueur:learned:v1';
+let learned = new Set<string>();
+try {
+  learned = new Set(JSON.parse(localStorage.getItem(LEARN_KEY) ?? '[]'));
+} catch {
+  /* ignore */
+}
+function learn(k: string) {
+  if (learned.has(k)) return;
+  learned.add(k);
+  localStorage.setItem(LEARN_KEY, JSON.stringify([...learned]));
+}
+let beamTime = 0;
 const infoQueue: string[] = [];
 function queueInfo(key: string) {
   if (seen.has(key) || infoQueue.includes(key) || !discoveryFor(key)) return;
@@ -78,7 +91,10 @@ const ui = new UI(
     toggleMute: () => sfx.toggleMute(),
     pause: () => pause(),
     help: () => openHelp(),
-    toggleVillage: () => ui.toggleVillage(),
+    toggleVillage: () => {
+      learn('tab');
+      ui.toggleVillage();
+    },
     setJob: (job, d) => {
       if (game && !game.setJob(job, d)) notifyError(d === 1 ? 'Aucun survivant sans métier' : 'Personne à ce poste');
     },
@@ -86,7 +102,6 @@ const ui = new UI(
   icons,
 );
 ui.setMuteIcon(sfx.muted);
-let minimap: Minimap | null = null;
 const achievements = new AchievementTracker((a) => {
   ui.achievement(a);
   sfx.play('achieve');
@@ -138,7 +153,6 @@ function start(save: unknown) {
   ui.hideScreen();
   ui.showHud(true);
   ui.toggleVillage(false);
-  minimap ??= new Minimap(document.getElementById('mm') as HTMLCanvasElement);
   infoQueue.length = 0;
   queueInfo('start');
   queueInfo('build');
@@ -176,6 +190,8 @@ function openHelp() {
   document.getElementById('h-reset')?.addEventListener('click', () => {
     seen.clear();
     localStorage.removeItem(SEEN_KEY);
+    learned.clear();
+    localStorage.removeItem(LEARN_KEY);
     ui.toast('Les explications « Nouveau » réapparaîtront au fil de la partie.', 'good');
     if (game) game['known'].clear();
   });
@@ -365,7 +381,10 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyH') return openHelp();
   if (e.code === 'Space') return game.dash();
   if (e.code === 'KeyE') return game.interact();
-  if (e.code === 'Tab') return ui.toggleVillage();
+  if (e.code === 'Tab') {
+    learn('tab');
+    return ui.toggleVillage();
+  }
   if (e.code === 'KeyM') return ui.setMuteIcon(sfx.toggleMute());
   if (e.code === 'KeyN') return game.skipDay();
   if (e.code === 'KeyF') {
@@ -435,28 +454,31 @@ window.addEventListener('mouseup', (e) => {
 let last = performance.now();
 
 function tipFor(g: Game, ghost: Ghost | null, why: string): string {
-  if (buildSel) {
-    const d = BUILD_BY_ID[buildSel];
-    if (ghost && why) return why;
-    return `${d.name} : clic pour poser, maintenir pour en poser plusieurs · clic droit pour annuler`;
-  }
   const p = g.player;
+  // on retient ce que le joueur sait déjà faire
+  if (g.stats.gathered > 0) learn('gather');
+  if (g.stats.built >= 3) learn('build');
+  if (g.res.oil > 0 && Math.hypot(p.x - C, p.y - C) < 2.9) learn('oil');
+  if (p.inside && g.beamActive && (beamTime += 1 / 60) > 8) learn('beam');
+  if (buildSel) {
+    if (ghost && why) return why;
+    return learned.has('build') ? '' : 'Clic pour poser (maintenir pour une rangée) · clic droit pour annuler';
+  }
   if (p.dead) return 'Tu reviens au phare dans quelques secondes…';
   if (p.inside) {
+    if (g.oil <= 0) return 'Plus d\'huile : faisceau éteint ! E pour descendre';
+    if (learned.has('beam')) return '';
     if (g.dark < 0.25) return 'Le faisceau ne s\'allume que la nuit · E pour descendre';
-    if (g.oil <= 0) return 'Plus d\'huile : le faisceau est éteint ! Descends en chercher (E)';
-    return 'Vise avec la souris · maintiens le clic pour concentrer le faisceau · E pour descendre';
+    return 'Vise avec la souris · clic maintenu = faisceau concentré · E pour descendre';
   }
   if (g.cardQueue > 0) return '';
-  if (g.villagers.some((v) => v.job === 'idle') && g.phase === 'day') return 'Un survivant attend un métier : appuie sur Tab';
+  if (!learned.has('tab') && g.villagers.some((v) => v.job === 'idle') && g.phase === 'day') return 'Un survivant attend un métier : Tab';
   if (g.phase === 'day') {
-    if (g.stats.gathered === 0) return 'Arrête-toi à côté d\'un arbre pour le couper automatiquement';
-    if (g.res.oil > 0 && Math.hypot(p.x - C, p.y - C) > 3) return 'Rapporte ton huile au phare pour remplir le réservoir';
-    if (g.night === 1 && g.stats.built === 0 && g.res.wood >= 3) return 'Pose une torche (2) ou un mur (1) près du phare';
-    if (g.night <= 2 && g.oil < g.oilMax * 0.6) return 'Le réservoir baisse : cherche des nappes d\'huile et des réserves dans le brouillard';
+    if (!learned.has('gather')) return 'Arrête-toi à côté d\'un arbre pour le couper';
+    if (!learned.has('oil') && g.res.oil > 0 && Math.hypot(p.x - C, p.y - C) > 3) return 'Rapporte ton huile au phare';
+    if (!learned.has('build') && g.stats.built === 0 && g.res.wood >= 3) return 'Pose une torche (2) ou un mur (1) près du phare';
   }
-  if (g.phase === 'dusk' && g.night <= 2) return 'La nuit arrive : approche-toi de la porte du phare et appuie sur E pour tenir le faisceau';
-  if (g.phase === 'night' && g.night <= 2 && !p.inside && Math.hypot(p.x - C, p.y - C) < 4) return 'Monte au phare (E) pour brûler les monstres avec le faisceau';
+  if (!learned.has('beam') && (g.phase === 'dusk' || g.phase === 'night') && !p.inside) return 'Monte au phare : E devant la porte';
   return '';
 }
 
@@ -519,7 +541,6 @@ function frame(now: number) {
     }
     renderer.draw(game, ghost, !!buildSel);
     ui.update(game, buildSel);
-    minimap?.draw(game, dt);
     sfx.update(audioState(game));
     ui.setTip(state === 'playing' ? tipFor(game, ghost, why) : '');
   } else if (bg) {
